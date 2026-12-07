@@ -66,6 +66,7 @@ PanelWindow {
     }
 
     function show() {
+        dashboard.hide();
         mode = "themes";
         query = "";
         selectedIndex = 0;
@@ -410,10 +411,11 @@ PY`];
                     }
 
                     Text {
+                        anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: !parent.text && !parent.activeFocus
+                        visible: parent.text.length === 0
                         text: root.mode === "themes" ? "Search themes" : "Search wallpapers"
-                        color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.55)
+                        color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.7)
                         font.pixelSize: 12
                     }
                 }

@@ -58,6 +58,9 @@ Rectangle {
         }
 
         // Equalizer
-        EqualizerBars {}
+        EqualizerBars {
+            playing: media.player ? media.player.isPlaying : false
+            motion: media.motion
+        }
     }
 }
