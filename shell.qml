@@ -95,13 +95,58 @@ PanelWindow {
         anchors.centerIn: parent
 
         Pill {
+            id: clockPill
+            fontWeight: 600
+            fontFamily: "Font Awesome"
+            scale: themeSwitcher.open ? 0.9 : 1.0
+            opacity: themeSwitcher.open ? 0.0 : 1.0
             label: Qt.formatDateTime(clock.date, "hh:mm AP")
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 180
+                    easing.type: Easing.OutCubic
+                }
+            }
+            Behavior on scale {
+                NumberAnimation {
+                    duration: 180
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: themeSwitcher.toggle()
+            }
         }
 
         SystemClock {
             id: clock
             precision: SystemClock.Minutes
         }
+    }
+
+    IpcHandler {
+        target: "theme"
+
+        function toggle(): void {
+            themeSwitcher.toggle();
+        }
+
+        function show(): void {
+            themeSwitcher.show();
+        }
+
+        function hide(): void {
+            themeSwitcher.hide();
+        }
+    }
+
+    ThemeSwitcher {
+        id: themeSwitcher
+        shell: shell
     }
 
     RowLayout {
