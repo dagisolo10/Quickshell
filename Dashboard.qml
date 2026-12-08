@@ -13,6 +13,17 @@ PanelWindow {
 
     property bool open: false
 
+    // 0 = clock pill, 1 = fully expanded panel. Animating this morphs the
+    // clock into the dashboard instead of fading a panel down from above.
+    property real expansion: open ? 1 : 0
+
+    Behavior on expansion {
+        NumberAnimation {
+            duration: root.open ? 400 : 250
+            easing.type: root.open ? Easing.OutQuint : Easing.OutCubic
+        }
+    }
+
     property int pendingVolume: -1
     property bool applyingVolume: false
     property int optimisticVolume: -1
@@ -58,7 +69,7 @@ PanelWindow {
         bottom: true
     }
     color: "transparent"
-    visible: open || panel.opacity > 0.01
+    visible: open || expansion > 0.001
     exclusiveZone: 0
 
     WlrLayershell.layer: WlrLayer.Overlay
@@ -82,6 +93,7 @@ PanelWindow {
 
     function show() {
         themeSwitcher.hide();
+        iosPanel.hide();
         open = true;
     }
 
@@ -190,18 +202,26 @@ PanelWindow {
     }
 
     function settingsTitle() {
-        if (settingsKind === "sound") return "Sound output";
-        if (settingsKind === "network") return "Wi-Fi networks";
-        if (settingsKind === "bluetooth") return "Bluetooth devices";
-        if (settingsKind === "battery") return "Power";
+        if (settingsKind === "sound")
+            return "Sound output";
+        if (settingsKind === "network")
+            return "Wi-Fi networks";
+        if (settingsKind === "bluetooth")
+            return "Bluetooth devices";
+        if (settingsKind === "battery")
+            return "Power";
         return "";
     }
 
     function settingsIcon() {
-        if (settingsKind === "sound") return "volume_up";
-        if (settingsKind === "network") return "wifi";
-        if (settingsKind === "bluetooth") return "bluetooth";
-        if (settingsKind === "battery") return "bolt";
+        if (settingsKind === "sound")
+            return "volume_up";
+        if (settingsKind === "network")
+            return "wifi";
+        if (settingsKind === "bluetooth")
+            return "bluetooth";
+        if (settingsKind === "battery")
+            return "bolt";
         return "tune";
     }
 
@@ -218,7 +238,10 @@ PanelWindow {
         } catch (e) {
             return (text || "").trim().split(/\n/).filter(l => l).map(l => {
                 const parts = l.split("\t");
-                return { name: parts[0] || l.trim(), description: parts[1] || parts[0] || l.trim() };
+                return {
+                    name: parts[0] || l.trim(),
+                    description: parts[1] || parts[0] || l.trim()
+                };
             });
         }
     }
@@ -234,9 +257,15 @@ PanelWindow {
             const signal = parts.length > 2 ? parts[parts.length - 2] : "";
             const security = parts.length > 2 ? parts[parts.length - 1] : "";
             const ssid = parts.slice(1, Math.max(1, parts.length - 2)).join(":").trim();
-            if (!ssid || seen[ssid]) continue;
+            if (!ssid || seen[ssid])
+                continue;
             seen[ssid] = true;
-            out.push({ ssid: ssid, signal: parseInt(signal, 10) || 0, security: security || "Open", active: inUse });
+            out.push({
+                ssid: ssid,
+                signal: parseInt(signal, 10) || 0,
+                security: security || "Open",
+                active: inUse
+            });
         }
         out.sort((a, b) => (b.active - a.active) || (b.signal - a.signal));
         return out.slice(0, 8);
@@ -246,14 +275,21 @@ PanelWindow {
         const lines = (text || "").trim().split(/\n/).filter(l => l.trim() !== "");
         return lines.map(line => {
             const parts = line.split("\t");
-            return { mac: parts[0] || "", name: parts[1] || parts[0] || "Device", connected: parts[2] === "yes" };
+            return {
+                mac: parts[0] || "",
+                name: parts[1] || parts[0] || "Device",
+                connected: parts[2] === "yes"
+            };
         }).filter(d => d.mac !== "").slice(0, 8);
     }
 
     function setDefaultSink(name) {
         sinkSetProc.command = ["pactl", "set-default-sink", name];
         sinkSetProc.running = true;
-        Qt.callLater(() => { defaultSink.refresh(); sinks.refresh(); });
+        Qt.callLater(() => {
+            defaultSink.refresh();
+            sinks.refresh();
+        });
     }
 
     function connectWifi(ssid) {
@@ -361,21 +397,43 @@ PanelWindow {
         }
     }
 
-    Process { id: sinkSetProc; running: false }
-    Process { id: wifiConnectProc; running: false }
-    Process { id: wifiDisconnectProc; running: false }
-    Process { id: btActionProc; running: false }
-    Process { id: powerSetProc; running: false }
+    Process {
+        id: sinkSetProc
+        running: false
+    }
+    Process {
+        id: wifiConnectProc
+        running: false
+    }
+    Process {
+        id: wifiDisconnectProc
+        running: false
+    }
+    Process {
+        id: btActionProc
+        running: false
+    }
+    Process {
+        id: powerSetProc
+        running: false
+    }
 
     Timer {
         id: wifiActionTimer
         interval: 1800
-        onTriggered: { wifiRadio.refresh(); net.refresh(); wifiList.refresh(); }
+        onTriggered: {
+            wifiRadio.refresh();
+            net.refresh();
+            wifiList.refresh();
+        }
     }
     Timer {
         id: btActionTimer
         interval: 1500
-        onTriggered: { bt.refresh(); btDevices.refresh(); }
+        onTriggered: {
+            bt.refresh();
+            btDevices.refresh();
+        }
     }
 
     Process {
@@ -409,13 +467,19 @@ PanelWindow {
     Rectangle {
         id: panel
         anchors.horizontalCenter: parent.horizontalCenter
-        y: root.open ? 16 : -44
-        opacity: root.open ? 1 : 0
-        scale: root.open ? 1 : 0.96
-        transformOrigin: Item.Top
-        implicitWidth: Math.min(840, Math.max(600, root.width - 240))
-        implicitHeight: content.implicitHeight + 32
-        radius: 22
+        y: 11
+        opacity: Math.min(1, root.expansion * 4.0)
+        clip: true
+
+        // Clock pill geometry -> expanded panel geometry.
+        readonly property real clockW: 82
+        readonly property real clockH: 30
+        readonly property real targetWidth: Math.min(840, Math.max(600, root.width - 240))
+        readonly property real targetHeight: Math.max(220, content.implicitHeight + 32)
+
+        width: Math.round(clockW + (targetWidth - clockW) * root.expansion)
+        height: Math.round(clockH + (targetHeight - clockH) * root.expansion)
+        radius: 15 + 7 * root.expansion
         color: shell.withAlpha(shell.colors.theme_bg || "#1e1e2e", 0.97)
         border.width: 1
         border.color: shell.withAlpha(shell.colors.theme_border || "#45475a", 0.4)
@@ -426,26 +490,6 @@ PanelWindow {
                 root.closeSettings();
             else
                 root.hide();
-        }
-
-        Behavior on y {
-            NumberAnimation {
-                duration: 260
-                easing.type: Easing.OutCubic
-            }
-        }
-        Behavior on opacity {
-            NumberAnimation {
-                duration: 200
-                easing.type: Easing.OutCubic
-            }
-        }
-        Behavior on scale {
-            NumberAnimation {
-                duration: 280
-                easing.type: Easing.OutBack
-                easing.overshoot: 1.08
-            }
         }
 
         MouseArea {
@@ -485,6 +529,7 @@ PanelWindow {
             anchors.fill: parent
             anchors.margins: 16
             spacing: 12
+            opacity: Math.max(0, Math.min(1, (root.expansion - 0.18) / 0.6))
 
             RowLayout {
                 Layout.fillWidth: true
@@ -685,7 +730,7 @@ PanelWindow {
 
                         Rectangle {
                             anchors.fill: parent
-                            radius: 10
+                            radius: 999
                             color: shell.withAlpha(shell.colors.theme_bg || "#1e1e2e", 0.5)
                             border.width: 1
                             border.color: shell.withAlpha(shell.colors.theme_border || "#45475a", 0.35)
@@ -705,7 +750,7 @@ PanelWindow {
 
                                     property bool current: modelData.active
 
-                                    width: current ? 32 : 26
+                                    width: current ? 60 : 30
                                     height: 22
                                     radius: 7
                                     color: current ? (shell.colors.theme_accent || "#89b4fa") : modelData.urgent ? shell.withAlpha(shell.colors.theme_bad || "#f38ba8", 0.85) : wsHover.hovered ? shell.withAlpha(shell.colors.theme_fg || "#cdd6f4", 0.12) : "transparent"
@@ -887,7 +932,7 @@ PanelWindow {
                     icon: "bluetooth"
                     label: "Bluetooth"
                     value: root.btLabel
-                    hint: "Click for settings"
+                    // hint: "Click for settings"
                     accent: root.btOn ? (shell.colors.theme_accent || "#89b4fa") : (shell.colors.theme_fg_muted || "#9aa1b7")
                     on: root.btOn
                     showDot: true
@@ -907,7 +952,7 @@ PanelWindow {
                     icon: root.wifiOn ? (root.netConnected ? "wifi" : "wifi_find") : "wifi_off"
                     label: "Network"
                     value: root.netLabel
-                    hint: "Click for settings"
+                    // hint: "Click for settings"
                     accent: root.netConnected ? (shell.colors.theme_good || "#30d158") : (shell.colors.theme_fg_muted || "#9aa1b7")
                     on: root.wifiOn && root.netConnected
                     showDot: true
@@ -935,8 +980,18 @@ PanelWindow {
                 border.width: 1
                 border.color: shell.withAlpha(shell.colors.theme_border || "#45475a", 0.3)
 
-                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                Behavior on implicitHeight { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 180
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                Behavior on implicitHeight {
+                    NumberAnimation {
+                        duration: 220
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
                 ColumnLayout {
                     id: settingsCol
@@ -952,7 +1007,10 @@ PanelWindow {
                             text: root.settingsIcon()
                             font.family: "Material Symbols Rounded"
                             font.pixelSize: 16
-                            font.variableAxes: ({ "FILL": 1, "wght": 500 })
+                            font.variableAxes: ({
+                                    "FILL": 1,
+                                    "wght": 500
+                                })
                             color: shell.colors.theme_accent || "#89b4fa"
                         }
                         Text {
@@ -967,9 +1025,21 @@ PanelWindow {
                             Layout.preferredHeight: 26
                             radius: 13
                             color: closeHover.hovered ? shell.withAlpha(shell.colors.theme_fg || "#cdd6f4", 0.1) : "transparent"
-                            Text { anchors.centerIn: parent; text: "close"; font.family: "Material Symbols Rounded"; font.pixelSize: 14; color: shell.colors.theme_fg_muted || "#9aa1b7" }
-                            HoverHandler { id: closeHover }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.closeSettings() }
+                            Text {
+                                anchors.centerIn: parent
+                                text: "close"
+                                font.family: "Material Symbols Rounded"
+                                font.pixelSize: 14
+                                color: shell.colors.theme_fg_muted || "#9aa1b7"
+                            }
+                            HoverHandler {
+                                id: closeHover
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.closeSettings()
+                            }
                         }
                     }
 
@@ -982,16 +1052,37 @@ PanelWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
-                            Text { Layout.fillWidth: true; text: root.volMuted ? "Sound is muted" : "Sound is on"; font.pixelSize: 10; color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.9) }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.volMuted ? "Sound is muted" : "Sound is on"
+                                font.pixelSize: 10
+                                color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.9)
+                            }
                             Rectangle {
-                                Layout.preferredWidth: 58; Layout.preferredHeight: 24; radius: 12
+                                Layout.preferredWidth: 58
+                                Layout.preferredHeight: 24
+                                radius: 12
                                 color: !root.volMuted ? (shell.colors.theme_accent || "#89b4fa") : shell.withAlpha(shell.colors.theme_border || "#45475a", 0.6)
-                                Text { anchors.centerIn: parent; text: root.volMuted ? "Off" : "On"; font.pixelSize: 9; font.weight: 700; color: !root.volMuted ? (shell.colors.theme_bg || "#1e1e2e") : (shell.colors.theme_fg || "#cdd6f4") }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMute() }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: root.volMuted ? "Off" : "On"
+                                    font.pixelSize: 9
+                                    font.weight: 700
+                                    color: !root.volMuted ? (shell.colors.theme_bg || "#1e1e2e") : (shell.colors.theme_fg || "#cdd6f4")
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.toggleMute()
+                                }
                             }
                         }
 
-                        Text { text: "Output device"; font.pixelSize: 10; color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.9) }
+                        Text {
+                            text: "Output device"
+                            font.pixelSize: 10
+                            color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.9)
+                        }
 
                         Repeater {
                             model: root.parseSinks(sinks.value + "")
@@ -1003,7 +1094,9 @@ PanelWindow {
                                 color: (modelData.name === (defaultSink.value || "").trim() || sinkHover.hovered) ? shell.withAlpha(shell.colors.theme_accent || "#89b4fa", 0.14) : "transparent"
                                 border.width: modelData.name === (defaultSink.value || "").trim() ? 1 : 0
                                 border.color: shell.withAlpha(shell.colors.theme_accent || "#89b4fa", 0.35)
-                                HoverHandler { id: sinkHover }
+                                HoverHandler {
+                                    id: sinkHover
+                                }
                                 RowLayout {
                                     anchors.fill: parent
                                     anchors.leftMargin: 10
@@ -1011,12 +1104,23 @@ PanelWindow {
                                     spacing: 8
                                     Text {
                                         text: modelData.name === (defaultSink.value || "").trim() ? "radio_button_checked" : "radio_button_unchecked"
-                                        font.family: "Material Symbols Rounded"; font.pixelSize: 15
+                                        font.family: "Material Symbols Rounded"
+                                        font.pixelSize: 15
                                         color: modelData.name === (defaultSink.value || "").trim() ? (shell.colors.theme_accent || "#89b4fa") : (shell.colors.theme_fg_muted || "#9aa1b7")
                                     }
-                                    Text { Layout.fillWidth: true; text: modelData.description; font.pixelSize: 10; color: shell.colors.theme_fg || "#cdd6f4"; elide: Text.ElideRight }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.description
+                                        font.pixelSize: 10
+                                        color: shell.colors.theme_fg || "#cdd6f4"
+                                        elide: Text.ElideRight
+                                    }
                                 }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.setDefaultSink(modelData.name) }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.setDefaultSink(modelData.name)
+                                }
                             }
                         }
 
@@ -1037,12 +1141,29 @@ PanelWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
-                            Text { Layout.fillWidth: true; text: root.wifiOn ? "Wi-Fi is on" : "Wi-Fi is off"; font.pixelSize: 10; color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.9) }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.wifiOn ? "Wi-Fi is on" : "Wi-Fi is off"
+                                font.pixelSize: 10
+                                color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.9)
+                            }
                             Rectangle {
-                                Layout.preferredWidth: 58; Layout.preferredHeight: 24; radius: 12
+                                Layout.preferredWidth: 58
+                                Layout.preferredHeight: 24
+                                radius: 12
                                 color: root.wifiOn ? (shell.colors.theme_accent || "#89b4fa") : shell.withAlpha(shell.colors.theme_border || "#45475a", 0.6)
-                                Text { anchors.centerIn: parent; text: root.wifiOn ? "On" : "Off"; font.pixelSize: 9; font.weight: 700; color: root.wifiOn ? (shell.colors.theme_bg || "#1e1e2e") : (shell.colors.theme_fg || "#cdd6f4") }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleWifi() }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: root.wifiOn ? "On" : "Off"
+                                    font.pixelSize: 9
+                                    font.weight: 700
+                                    color: root.wifiOn ? (shell.colors.theme_bg || "#1e1e2e") : (shell.colors.theme_fg || "#cdd6f4")
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.toggleWifi()
+                                }
                             }
                         }
 
@@ -1056,28 +1177,52 @@ PanelWindow {
                                 color: modelData.active ? shell.withAlpha(shell.colors.theme_good || "#30d158", 0.14) : (wifiHover.hovered ? shell.withAlpha(shell.colors.theme_fg || "#cdd6f4", 0.06) : "transparent")
                                 border.width: modelData.active ? 1 : 0
                                 border.color: shell.withAlpha(shell.colors.theme_good || "#30d158", 0.35)
-                                HoverHandler { id: wifiHover }
+                                HoverHandler {
+                                    id: wifiHover
+                                }
                                 RowLayout {
-                                    anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    spacing: 8
                                     Text {
                                         text: modelData.active ? "wifi" : (modelData.security === "Open" || modelData.security === "" ? "wifi" : "wifi_lock")
-                                        font.family: "Material Symbols Rounded"; font.pixelSize: 15
+                                        font.family: "Material Symbols Rounded"
+                                        font.pixelSize: 15
                                         color: modelData.active ? (shell.colors.theme_good || "#30d158") : (shell.colors.theme_fg_muted || "#9aa1b7")
                                     }
-                                    Text { Layout.fillWidth: true; text: modelData.ssid; font.pixelSize: 10; color: shell.colors.theme_fg || "#cdd6f4"; elide: Text.ElideRight }
-                                    Text { text: modelData.active ? "Connected" : (modelData.signal + "%"); font.pixelSize: 9; color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.8) }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.ssid
+                                        font.pixelSize: 10
+                                        color: shell.colors.theme_fg || "#cdd6f4"
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        text: modelData.active ? "Connected" : (modelData.signal + "%")
+                                        font.pixelSize: 9
+                                        color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.8)
+                                    }
                                 }
                                 MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        if (modelData.active) root.disconnectWifi();
-                                        else root.connectWifi(modelData.ssid);
+                                        if (modelData.active)
+                                            root.disconnectWifi();
+                                        else
+                                            root.connectWifi(modelData.ssid);
                                     }
                                 }
                             }
                         }
 
-                        Text { visible: root.wifiOn && root.parseWifi(wifiList.value + "").length === 0; text: "No networks found"; font.pixelSize: 10; color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.7) }
+                        Text {
+                            visible: root.wifiOn && root.parseWifi(wifiList.value + "").length === 0
+                            text: "No networks found"
+                            font.pixelSize: 10
+                            color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.7)
+                        }
                     }
 
                     // BLUETOOTH
@@ -1089,12 +1234,29 @@ PanelWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
-                            Text { Layout.fillWidth: true; text: root.btOn ? "Bluetooth is on" : "Bluetooth is off"; font.pixelSize: 10; color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.9) }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.btOn ? "Bluetooth is on" : "Bluetooth is off"
+                                font.pixelSize: 10
+                                color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.9)
+                            }
                             Rectangle {
-                                Layout.preferredWidth: 58; Layout.preferredHeight: 24; radius: 12
+                                Layout.preferredWidth: 58
+                                Layout.preferredHeight: 24
+                                radius: 12
                                 color: root.btOn ? (shell.colors.theme_accent || "#89b4fa") : shell.withAlpha(shell.colors.theme_border || "#45475a", 0.6)
-                                Text { anchors.centerIn: parent; text: root.btOn ? "On" : "Off"; font.pixelSize: 9; font.weight: 700; color: root.btOn ? (shell.colors.theme_bg || "#1e1e2e") : (shell.colors.theme_fg || "#cdd6f4") }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleBt() }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: root.btOn ? "On" : "Off"
+                                    font.pixelSize: 9
+                                    font.weight: 700
+                                    color: root.btOn ? (shell.colors.theme_bg || "#1e1e2e") : (shell.colors.theme_fg || "#cdd6f4")
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.toggleBt()
+                                }
                             }
                         }
 
@@ -1108,18 +1270,47 @@ PanelWindow {
                                 color: modelData.connected ? shell.withAlpha(shell.colors.theme_accent || "#89b4fa", 0.14) : (btHover.hovered ? shell.withAlpha(shell.colors.theme_fg || "#cdd6f4", 0.06) : "transparent")
                                 border.width: modelData.connected ? 1 : 0
                                 border.color: shell.withAlpha(shell.colors.theme_accent || "#89b4fa", 0.35)
-                                HoverHandler { id: btHover }
-                                RowLayout {
-                                    anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
-                                    Text { text: modelData.connected ? "bluetooth_connected" : "bluetooth"; font.family: "Material Symbols Rounded"; font.pixelSize: 15; color: modelData.connected ? (shell.colors.theme_accent || "#89b4fa") : (shell.colors.theme_fg_muted || "#9aa1b7") }
-                                    Text { Layout.fillWidth: true; text: modelData.name; font.pixelSize: 10; color: shell.colors.theme_fg || "#cdd6f4"; elide: Text.ElideRight }
-                                    Text { text: modelData.connected ? "Connected" : "Paired"; font.pixelSize: 9; color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.8) }
+                                HoverHandler {
+                                    id: btHover
                                 }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.connectBt(modelData.mac, modelData.connected) }
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    spacing: 8
+                                    Text {
+                                        text: modelData.connected ? "bluetooth_connected" : "bluetooth"
+                                        font.family: "Material Symbols Rounded"
+                                        font.pixelSize: 15
+                                        color: modelData.connected ? (shell.colors.theme_accent || "#89b4fa") : (shell.colors.theme_fg_muted || "#9aa1b7")
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.name
+                                        font.pixelSize: 10
+                                        color: shell.colors.theme_fg || "#cdd6f4"
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        text: modelData.connected ? "Connected" : "Paired"
+                                        font.pixelSize: 9
+                                        color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.8)
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.connectBt(modelData.mac, modelData.connected)
+                                }
                             }
                         }
 
-                        Text { visible: root.parseBtDevices(btDevices.value + "").length === 0; text: root.btOn ? "No paired devices" : "Bluetooth is off"; font.pixelSize: 10; color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.7) }
+                        Text {
+                            visible: root.parseBtDevices(btDevices.value + "").length === 0
+                            text: root.btOn ? "No paired devices" : "Bluetooth is off"
+                            font.pixelSize: 10
+                            color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.7)
+                        }
                     }
 
                     // BATTERY / POWER
@@ -1128,7 +1319,11 @@ PanelWindow {
                         spacing: 8
                         visible: root.settingsKind === "battery"
 
-                        Text { text: "Power profile"; font.pixelSize: 10; color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.9) }
+                        Text {
+                            text: "Power profile"
+                            font.pixelSize: 10
+                            color: shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.9)
+                        }
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -1136,9 +1331,21 @@ PanelWindow {
 
                             Repeater {
                                 model: [
-                                    { id: "power-saver", label: "Saver", icon: "energy_savings_leaf" },
-                                    { id: "balanced", label: "Balanced", icon: "balance" },
-                                    { id: "performance", label: "Performance", icon: "bolt" }
+                                    {
+                                        id: "power-saver",
+                                        label: "Saver",
+                                        icon: "energy_savings_leaf"
+                                    },
+                                    {
+                                        id: "balanced",
+                                        label: "Balanced",
+                                        icon: "balance"
+                                    },
+                                    {
+                                        id: "performance",
+                                        label: "Performance",
+                                        icon: "bolt"
+                                    }
                                 ]
                                 delegate: Rectangle {
                                     required property var modelData
@@ -1149,14 +1356,30 @@ PanelWindow {
                                     color: active ? shell.withAlpha(shell.colors.theme_accent || "#89b4fa", 0.16) : (ppHover.hovered ? shell.withAlpha(shell.colors.theme_fg || "#cdd6f4", 0.06) : "transparent")
                                     border.width: 1
                                     border.color: active ? shell.withAlpha(shell.colors.theme_accent || "#89b4fa", 0.4) : shell.withAlpha(shell.colors.theme_border || "#45475a", 0.25)
-                                    HoverHandler { id: ppHover }
+                                    HoverHandler {
+                                        id: ppHover
+                                    }
                                     RowLayout {
                                         anchors.centerIn: parent
                                         spacing: 6
-                                        Text { text: modelData.icon; font.family: "Material Symbols Rounded"; font.pixelSize: 14; color: active ? (shell.colors.theme_accent || "#89b4fa") : (shell.colors.theme_fg_muted || "#9aa1b7") }
-                                        Text { text: modelData.label; font.pixelSize: 10; font.weight: active ? 700 : 500; color: active ? (shell.colors.theme_fg || "#cdd6f4") : shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.9) }
+                                        Text {
+                                            text: modelData.icon
+                                            font.family: "Material Symbols Rounded"
+                                            font.pixelSize: 14
+                                            color: active ? (shell.colors.theme_accent || "#89b4fa") : (shell.colors.theme_fg_muted || "#9aa1b7")
+                                        }
+                                        Text {
+                                            text: modelData.label
+                                            font.pixelSize: 10
+                                            font.weight: active ? 700 : 500
+                                            color: active ? (shell.colors.theme_fg || "#cdd6f4") : shell.withAlpha(shell.colors.theme_fg_muted || "#9aa1b7", 0.9)
+                                        }
                                     }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.setPowerProfile(modelData.id) }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.setPowerProfile(modelData.id)
+                                    }
                                 }
                             }
                         }

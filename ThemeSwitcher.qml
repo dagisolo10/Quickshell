@@ -11,6 +11,18 @@ PanelWindow {
     required property var shell
 
     property bool open: false
+
+    // 0 = clock pill, 1 = fully expanded panel. Animating this morphs the
+    // clock into the switcher instead of fading a panel down from above.
+    property real expansion: open ? 1 : 0
+
+    Behavior on expansion {
+        NumberAnimation {
+            duration: root.open ? 380 : 240
+            easing.type: root.open ? Easing.OutQuint : Easing.OutCubic
+        }
+    }
+
     property string mode: "themes" // "themes" | "wallpapers"
     property string query: ""
     property int selectedIndex: 0
@@ -27,7 +39,7 @@ PanelWindow {
         bottom: true
     }
     color: "transparent"
-    visible: open || panel.opacity > 0.01
+    visible: open || expansion > 0.001
     exclusiveZone: 0
 
     WlrLayershell.layer: WlrLayer.Overlay
@@ -67,6 +79,7 @@ PanelWindow {
 
     function show() {
         dashboard.hide();
+        iosPanel.hide();
         mode = "themes";
         query = "";
         selectedIndex = 0;
@@ -309,33 +322,22 @@ PY`];
     Rectangle {
         id: panel
         anchors.horizontalCenter: parent.horizontalCenter
-        y: open ? 14 : -30
-        opacity: open ? 1 : 0
-        implicitWidth: Math.min(640, Math.max(460, root.width - 160))
-        implicitHeight: contentCol.implicitHeight + 18
-        radius: 20
+        y: 11
+        opacity: Math.min(1, root.expansion * 4.0)
+        clip: true
+
+        // Clock pill geometry -> expanded panel geometry.
+        readonly property real clockW: 82
+        readonly property real clockH: 30
+        readonly property real targetWidth: Math.min(640, Math.max(460, root.width - 160))
+        readonly property real targetHeight: Math.max(150, contentCol.implicitHeight + 18)
+
+        width: Math.round(clockW + (targetWidth - clockW) * root.expansion)
+        height: Math.round(clockH + (targetHeight - clockH) * root.expansion)
+        radius: 15 + 5 * root.expansion
         color: shell.withAlpha(shell.colors.theme_bg || "#1e1e2e", 0.96)
         border.width: 1
         border.color: shell.withAlpha(shell.colors.theme_border || "#45475a", 0.45)
-
-        Behavior on y {
-            NumberAnimation {
-                duration: 220
-                easing.type: Easing.OutCubic
-            }
-        }
-        Behavior on opacity {
-            NumberAnimation {
-                duration: 180
-                easing.type: Easing.OutCubic
-            }
-        }
-        Behavior on implicitWidth {
-            NumberAnimation {
-                duration: 180
-                easing.type: Easing.OutCubic
-            }
-        }
 
         MouseArea {
             anchors.fill: parent
@@ -359,6 +361,7 @@ PY`];
             anchors.fill: parent
             anchors.margins: 10
             spacing: 10
+            opacity: Math.max(0, Math.min(1, (root.expansion - 0.18) / 0.6))
 
             RowLayout {
                 Layout.fillWidth: true

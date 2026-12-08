@@ -75,19 +75,19 @@ PanelWindow {
             id: clockPill
             fontWeight: 600
             fontFamily: "Font Awesome"
-            scale: themeSwitcher.open || dashboard.open ? 0.9 : 1.0
+            scale: themeSwitcher.open || dashboard.open ? 1.05 : 1.0
             opacity: themeSwitcher.open || dashboard.open ? 0.0 : 1.0
             label: Qt.formatDateTime(clock.date, "hh:mm AP")
 
             Behavior on opacity {
                 NumberAnimation {
-                    duration: 180
+                    duration: 130
                     easing.type: Easing.OutCubic
                 }
             }
             Behavior on scale {
                 NumberAnimation {
-                    duration: 180
+                    duration: 240
                     easing.type: Easing.OutCubic
                 }
             }
@@ -110,7 +110,7 @@ PanelWindow {
         anchors.rightMargin: 18
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        visible: shell.charging || shell.wifiConnected || shell.btConnected
+        visible: shell.charging || shell.wifiConnected || shell.btConnected || iosFeed.count > 0
 
         Rectangle {
             width: 6
@@ -137,6 +137,56 @@ PanelWindow {
             visible: shell.btConnected
             anchors.verticalCenter: parent.verticalCenter
             color: shell.colors.theme_warn || "#f9e2af"
+        }
+
+        Item {
+            width: 12
+            height: 12
+            visible: iosFeed.count > 0
+            anchors.verticalCenter: parent.verticalCenter
+
+            Rectangle {
+                id: iosDot
+                anchors.centerIn: parent
+                width: 6
+                height: 6
+                radius: 3
+                color: shell.colors.theme_bad || "#d88d91"
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: iosPanel.toggle()
+            }
+        }
+    }
+
+    // Briefly bloom the unread dot when a notification lands.
+    SequentialAnimation {
+        id: iosPulse
+        NumberAnimation {
+            target: iosDot
+            property: "scale"
+            from: 1
+            to: 2.4
+            duration: 200
+            easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            target: iosDot
+            property: "scale"
+            from: 2.4
+            to: 1
+            duration: 300
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    Connections {
+        target: iosFeed
+        function onReceived(item) {
+            iosPulse.restart();
         }
     }
 
@@ -196,6 +246,31 @@ PanelWindow {
         }
     }
 
+    IpcHandler {
+        target: "notifications"
+
+        function toggle(): void {
+            iosPanel.toggle();
+        }
+
+        function show(): void {
+            iosPanel.show();
+        }
+
+        function hide(): void {
+            iosPanel.hide();
+        }
+
+        function preview(): void {
+            iosFeed.preview();
+            iosPanel.show();
+        }
+
+        function clear(): void {
+            iosFeed.clearAll();
+        }
+    }
+
     ThemeSwitcher {
         id: themeSwitcher
         shell: shell
@@ -204,5 +279,15 @@ PanelWindow {
     Dashboard {
         id: dashboard
         shell: shell
+    }
+
+    IosNotifications {
+        id: iosFeed
+    }
+
+    IosNotificationsPanel {
+        id: iosPanel
+        shell: shell
+        feed: iosFeed
     }
 }
