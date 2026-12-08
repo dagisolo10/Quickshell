@@ -14,6 +14,17 @@ PanelWindow {
         return Qt.rgba(c.r, c.g, c.b, a);
     }
 
+    readonly property var batParts: (bat.value || "").trim().split(/\r?\n/)
+    readonly property string batRaw: (batParts[0] || "").trim().toLowerCase()
+    readonly property bool charging: batRaw === "charging"
+
+    readonly property string btState: (bt.value || "").trim()
+    readonly property bool btConnected: btState !== "" && btState !== "off" && btState !== "on"
+
+    readonly property string netName: (net.value || "").trim()
+    readonly property bool wifiOn: (wifiRadio.value || "").trim() === "enabled"
+    readonly property bool wifiConnected: wifiOn && netName !== "" && netName !== "Disconnected"
+
     FileView {
         id: themeCss
         watchChanges: true
@@ -92,6 +103,65 @@ PanelWindow {
             id: clock
             precision: SystemClock.Minutes
         }
+    }
+
+    Row {
+        spacing: 6
+        anchors.rightMargin: 18
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        visible: shell.charging || shell.wifiConnected || shell.btConnected
+
+        Rectangle {
+            width: 6
+            height: 6
+            radius: 3
+            visible: shell.charging
+            anchors.verticalCenter: parent.verticalCenter
+            color: shell.colors.theme_good || "#30d158"
+        }
+
+        Rectangle {
+            width: 6
+            height: 6
+            radius: 3
+            visible: shell.wifiConnected
+            anchors.verticalCenter: parent.verticalCenter
+            color: shell.colors.theme_accent || "#89b4fa"
+        }
+
+        Rectangle {
+            width: 6
+            height: 6
+            radius: 3
+            visible: shell.btConnected
+            anchors.verticalCenter: parent.verticalCenter
+            color: shell.colors.theme_warn || "#f9e2af"
+        }
+    }
+
+    Poller {
+        id: bat
+        interval: 30000
+        command: "sh -c 'cat /sys/class/power_supply/BAT0/status /sys/class/power_supply/BAT0/capacity 2>/dev/null'"
+    }
+
+    Poller {
+        id: bt
+        interval: 5000
+        command: "bluetoothctl show 2>/dev/null | grep -q 'Powered: yes' || { echo \"off\"; exit 0; }; dev=$(bluetoothctl devices Connected 2>/dev/null | head -n1 | cut -d' ' -f3-); echo \"${dev:-on}\""
+    }
+
+    Poller {
+        id: net
+        interval: 5000
+        command: "nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | awk -F: '$2 != \"bridge\" && $2 != \"loopback\" && $1 !~ /^br-/ && $1 != \"lo\" {print $1; exit}' | { IFS= read -r n; echo \"${n:-Disconnected}\"; }"
+    }
+
+    Poller {
+        id: wifiRadio
+        interval: 5000
+        command: "nmcli radio wifi 2>/dev/null || echo disabled"
     }
 
     IpcHandler {
