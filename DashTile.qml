@@ -14,7 +14,6 @@ Rectangle {
 
     default property alias extra: extraSlot.data
     signal clicked
-    signal rightClicked
 
     implicitHeight: 132
     implicitWidth: 150

@@ -29,8 +29,6 @@ PanelWindow {
     property var themes: []
     property var wallpapers: []
     property string activeThemeName: ""
-    property string pendingThemeId: ""
-    property string pendingThemeName: ""
 
     anchors {
         top: true
@@ -155,9 +153,7 @@ PY`];
         activeNameProc.running = true;
     }
 
-    function loadWallpapers(themeId, themeDir) {
-        pendingThemeId = themeId;
-        pendingThemeName = themeDir;
+    function loadWallpapers(themeId) {
         wpProc.command = ["sh", "-c", `python3 - <<'PY'
 import os, json, glob
 name = ${JSON.stringify(themeId)}
@@ -232,7 +228,7 @@ PY`];
         mode = "wallpapers";
         query = "";
         selectedIndex = 0;
-        loadWallpapers(item.id, item.dir);
+        loadWallpapers(item.id);
     }
 
     function applyWallpaper(item) {
