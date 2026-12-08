@@ -8,22 +8,24 @@ PanelWindow {
 
     property int themeRevision: 0
     function withAlpha(col, a) {
-        if (!col)
+        if (!col) {
             return Qt.rgba(1, 1, 1, a);
+        }
         var c = Qt.color(col);
         return Qt.rgba(c.r, c.g, c.b, a);
     }
 
-    readonly property var batParts: (bat.value || "").trim().split(/\r?\n/)
-    readonly property string batRaw: (batParts[0] || "").trim().toLowerCase()
-    readonly property bool charging: batRaw === "charging"
+    property int shellHeight: 36
+    property int maxExpandedHeight: 136
 
-    readonly property string btState: (bt.value || "").trim()
-    readonly property bool btConnected: btState !== "" && btState !== "off" && btState !== "on"
-
-    readonly property string netName: (net.value || "").trim()
-    readonly property bool wifiOn: (wifiRadio.value || "").trim() === "enabled"
-    readonly property bool wifiConnected: wifiOn && netName !== "" && netName !== "Disconnected"
+    property int animSpeed: 500
+    property bool expanded: true
+    property string active: "none"
+    readonly property var actionStates: ["lock", "suspend", "logout", "shutdown", "clock", "reboot"]
+    readonly property bool isActionMode: !!actionStates.find(action => {
+        console.log(action.toLowerCase(), shell.active.toLowerCase(), action.toLowerCase() == shell.active.toLowerCase());
+        return action.toLowerCase() === shell.active.toLowerCase();
+    })
 
     FileView {
         id: themeCss
@@ -60,234 +62,312 @@ PanelWindow {
     }
 
     margins {
-        top: 8
+        top: 6
     }
 
-    implicitHeight: 36
+    mask: Region {
+        item: pill
+    }
+
+    SystemClock {
+        id: clock
+        precision: SystemClock.Seconds
+    }
+
     color: "transparent"
+    exclusiveZone: shell.shellHeight
+    implicitHeight: shell.maxExpandedHeight
 
-    RowLayout {
-        id: centerGroup
-        spacing: 8
-        anchors.centerIn: parent
+    Rectangle {
+        id: pill
+        property int padding: 20
 
-        Pill {
-            id: clockPill
-            fontWeight: 600
-            fontFamily: "Font Awesome"
-            scale: themeSwitcher.open || dashboard.open ? 1.05 : 1.0
-            opacity: themeSwitcher.open || dashboard.open ? 0.0 : 1.0
-            label: Qt.formatDateTime(clock.date, "hh:mm AP")
+        radius: 16
+        color: "#040e0d"
+
+        function targetWidth() {
+            console.log("shell.isActionMode", shell.isActionMode);
+            if (shell.isActionMode) {
+                return (actionLoader.item ? actionLoader.item.implicitWidth : 200) + padding * 2;
+            }
+            if (shell.active === "power") {
+                return Math.max(powerRow.implicitWidth + padding * 2, 240);
+            }
+            return label.implicitWidth + 48;
+        }
+
+        function targetHeight() {
+            if (shell.isActionMode) {
+                return (actionLoader.item ? actionLoader.item.implicitHeight : 48) + padding;
+            }
+            if (shell.active === "power") {
+                return Math.max(powerRow.implicitHeight + padding, 48);
+            }
+            return 30;
+        }
+
+        implicitWidth: targetWidth()
+        implicitHeight: targetHeight()
+
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+
+        MouseArea {
+            hoverEnabled: true
+            anchors.fill: parent
+            // onExited: shell.active = "none"
+            onClicked: shell.active = "power"
+            // onEntered: shell.active = "power"
+        }
+
+        // * clock
+        Text {
+            id: label
+            opacity: shell.active === "none" ? 1 : 0
+            visible: opacity > 0.01
+
+            font.weight: 600
+            color: "#f5e2c5"
+            font.pixelSize: 12
+            elide: Text.ElideRight
+            Layout.maximumWidth: 400
+            anchors.centerIn: parent
+            font.family: 'Font Awesome'
+            text: Qt.formatDateTime(clock.date, "hh:mm:ss")
 
             Behavior on opacity {
                 NumberAnimation {
-                    duration: 130
-                    easing.type: Easing.OutCubic
+                    duration: shell.animSpeed
+                    easing.type: Easing.OutQuint
                 }
             }
-            Behavior on scale {
+        }
+
+        // * power buttons row
+        Rectangle {
+            id: powerContainer
+
+            width: pill.width
+            height: pill.height
+            color: "transparent"
+            radius: pill.radius
+            visible: opacity > 0.01
+            anchors.centerIn: parent
+            opacity: shell.active === "power" ? 1 : 0
+
+            Behavior on opacity {
                 NumberAnimation {
-                    duration: 240
-                    easing.type: Easing.OutCubic
+                    duration: shell.animSpeed
+                    easing.type: Easing.OutQuint
                 }
             }
 
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: themeSwitcher.toggle()
-            }
-        }
-
-        SystemClock {
-            id: clock
-            precision: SystemClock.Minutes
-        }
-    }
-
-    Row {
-        spacing: 6
-        anchors.rightMargin: 18
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        visible: shell.charging || shell.wifiConnected || shell.btConnected || iosFeed.count > 0
-
-        Rectangle {
-            width: 6
-            height: 6
-            radius: 3
-            visible: shell.charging
-            anchors.verticalCenter: parent.verticalCenter
-            color: shell.colors.theme_good || "#30d158"
-        }
-
-        Rectangle {
-            width: 6
-            height: 6
-            radius: 3
-            visible: shell.wifiConnected
-            anchors.verticalCenter: parent.verticalCenter
-            color: shell.colors.theme_accent || "#89b4fa"
-        }
-
-        Rectangle {
-            width: 6
-            height: 6
-            radius: 3
-            visible: shell.btConnected
-            anchors.verticalCenter: parent.verticalCenter
-            color: shell.colors.theme_warn || "#f9e2af"
-        }
-
-        Item {
-            width: 12
-            height: 12
-            visible: iosFeed.count > 0
-            anchors.verticalCenter: parent.verticalCenter
-
-            Rectangle {
-                id: iosDot
+            RowLayout {
+                id: powerRow
+                spacing: 8
                 anchors.centerIn: parent
-                width: 6
-                height: 6
-                radius: 3
-                color: shell.colors.theme_bad || "#d88d91"
+
+                PowerButton {
+                    icon: "\uf023"
+                    label: "Lock"
+                    active: shell.active === "lock"
+                }
+
+                PowerButton {
+                    icon: "\uf186"
+                    label: "Suspend"
+                    active: shell.active === "suspend"
+                }
+
+                PowerButton {
+                    icon: "\uf2f5"
+                    label: "LogOut"
+                    active: shell.active === "logout"
+                }
+
+                PowerButton {
+                    icon: "\uf011"
+                    label: "Shutdown"
+                    active: shell.active === "shutdown"
+                }
+
+                PowerButton {
+                    icon: "\uf021"
+                    label: "Reboot"
+                    active: shell.active === "reboot"
+                }
+
+                PowerButton {
+                    icon: "\udb82\udd54"
+                    label: "Clock"
+                    active: shell.active === "clock"
+                }
+            }
+        }
+
+        // * active power action visual
+        Loader {
+            id: actionLoader
+            anchors.centerIn: parent
+            active: shell.isActionMode
+            visible: opacity > 0.01
+            opacity: shell.isActionMode ? 1 : 0
+            sourceComponent: {
+                switch (shell.active.toLowerCase()) {
+                case "lock":
+                    return lockView;
+                case "suspend":
+                    return suspendView;
+                case "logout":
+                    return logoutView;
+                case "shutdown":
+                    return shutdownView;
+                case "reboot":
+                    return rebootView;
+                case "clock":
+                    return clockView;
+                default:
+                    return null;
+                }
             }
 
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: iosPanel.toggle()
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: shell.animSpeed
+                    easing.type: Easing.OutQuint
+                }
+            }
+        }
+
+        Behavior on implicitWidth {
+            NumberAnimation {
+                duration: shell.animSpeed
+                easing.type: Easing.OutQuint
+            }
+        }
+
+        Behavior on implicitHeight {
+            NumberAnimation {
+                duration: shell.animSpeed
+                easing.type: Easing.OutQuint
+            }
+        }
+
+        Behavior on radius {
+            NumberAnimation {
+                duration: shell.animSpeed
+                easing.type: Easing.OutQuint
             }
         }
     }
 
-    // Briefly bloom the unread dot when a notification lands.
-    SequentialAnimation {
-        id: iosPulse
-        NumberAnimation {
-            target: iosDot
-            property: "scale"
-            from: 1
-            to: 2.4
-            duration: 200
-            easing.type: Easing.OutCubic
-        }
-        NumberAnimation {
-            target: iosDot
-            property: "scale"
-            from: 2.4
-            to: 1
-            duration: 300
-            easing.type: Easing.OutCubic
-        }
-    }
-
-    Connections {
-        target: iosFeed
-        function onReceived(item) {
-            iosPulse.restart();
+    Component {
+        id: lockView
+        RowLayout {
+            spacing: 12
+            Text {
+                text: "\uf023"
+                font.pixelSize: 12
+                font.weight: Font.Black
+                font.family: "Font Awesome 7 Free Solid"
+                color: shell.colors.theme_accent || "#f5e2c5"
+            }
+            Text {
+                font.weight: 600
+                color: "#f5e2c5"
+                font.pixelSize: 11
+                text: "Lock Session"
+            }
         }
     }
 
-    Poller {
-        id: bat
-        interval: 30000
-        command: "sh -c 'cat /sys/class/power_supply/BAT0/status /sys/class/power_supply/BAT0/capacity 2>/dev/null'"
-    }
-
-    Poller {
-        id: bt
-        interval: 5000
-        command: "bluetoothctl show 2>/dev/null | grep -q 'Powered: yes' || { echo \"off\"; exit 0; }; dev=$(bluetoothctl devices Connected 2>/dev/null | head -n1 | cut -d' ' -f3-); echo \"${dev:-on}\""
-    }
-
-    Poller {
-        id: net
-        interval: 5000
-        command: "nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | awk -F: '$2 != \"bridge\" && $2 != \"loopback\" && $1 !~ /^br-/ && $1 != \"lo\" {print $1; exit}' | { IFS= read -r n; echo \"${n:-Disconnected}\"; }"
-    }
-
-    Poller {
-        id: wifiRadio
-        interval: 5000
-        command: "nmcli radio wifi 2>/dev/null || echo disabled"
-    }
-
-    IpcHandler {
-        target: "theme"
-
-        function toggle(): void {
-            themeSwitcher.toggle();
-        }
-
-        function show(): void {
-            themeSwitcher.show();
-        }
-
-        function hide(): void {
-            themeSwitcher.hide();
+    Component {
+        id: suspendView
+        RowLayout {
+            spacing: 12
+            Text {
+                text: "\uf186"
+                font.pixelSize: 12
+                color: "#89b4fa"
+                font.weight: Font.Black
+                font.family: "Font Awesome 7 Free Solid"
+            }
+            Text {
+                font.weight: 600
+                color: "#f5e2c5"
+                font.pixelSize: 11
+                text: "Suspend System"
+            }
         }
     }
 
-    IpcHandler {
-        target: "dashboard"
-
-        function toggle(): void {
-            dashboard.toggle();
-        }
-
-        function show(): void {
-            dashboard.show();
-        }
-
-        function hide(): void {
-            dashboard.hide();
-        }
-    }
-
-    IpcHandler {
-        target: "notifications"
-
-        function toggle(): void {
-            iosPanel.toggle();
-        }
-
-        function show(): void {
-            iosPanel.show();
-        }
-
-        function hide(): void {
-            iosPanel.hide();
-        }
-
-        function preview(): void {
-            iosFeed.preview();
-            iosPanel.show();
-        }
-
-        function clear(): void {
-            iosFeed.clearAll();
+    Component {
+        id: logoutView
+        RowLayout {
+            spacing: 12
+            Text {
+                text: "\uf2f5"
+                font.pixelSize: 12
+                font.weight: Font.Black
+                color: "#f9e2af"
+                font.family: "Font Awesome 7 Free Solid"
+            }
+            Text {
+                font.weight: 600
+                color: "#f5e2c5"
+                font.pixelSize: 11
+                text: "Log Out Session"
+            }
         }
     }
 
-    ThemeSwitcher {
-        id: themeSwitcher
-        shell: shell
+    Component {
+        id: shutdownView
+        RowLayout {
+            spacing: 12
+            Text {
+                text: "\uf011"
+                color: "#f38ba8"
+                font.pixelSize: 12
+                font.weight: Font.Black
+                font.family: "Font Awesome 7 Free Solid"
+            }
+            Text {
+                text: "Shut Down"
+                font.weight: 600
+                color: "#f5e2c5"
+                font.pixelSize: 11
+            }
+        }
     }
 
-    Dashboard {
-        id: dashboard
-        shell: shell
+    Component {
+        id: rebootView
+        RowLayout {
+            spacing: 12
+            Text {
+                text: "\uf021"
+                color: "#a6e3a1"
+                font.pixelSize: 12
+                font.weight: Font.Black
+                font.family: "Font Awesome 7 Free Solid"
+            }
+            Text {
+                font.weight: 600
+                color: "#f5e2c5"
+                font.pixelSize: 11
+                text: "Reboot System"
+            }
+        }
     }
 
-    IosNotifications {
-        id: iosFeed
-    }
-
-    IosNotificationsPanel {
-        id: iosPanel
-        shell: shell
-        feed: iosFeed
+    Component {
+        id: clockView
+        Text {
+            font.weight: 600
+            color: "#f5e2c5"
+            font.pixelSize: 11
+            text: Qt.formatDateTime(clock.date, "hh:mm:ss")
+        }
     }
 }
