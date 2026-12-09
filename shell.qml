@@ -231,7 +231,7 @@ PanelWindow {
     }
 
     IpcHandler {
-        target: "dashboard"
+        target: "controlCenter"
 
         function toggle(): void {
             dashboard.toggle();
