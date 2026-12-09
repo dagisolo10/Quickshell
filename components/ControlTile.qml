@@ -34,8 +34,11 @@ Rectangle {
 
         IconButton {
             glyph: tile.icon
-            onClicked: iconToggle
             fg: tile.on ? theme.bg : theme.fg
+            onClicked: {
+                if (typeof tile.iconToggle === "function")
+                    tile.iconToggle();
+            }
         }
 
         ColumnLayout {

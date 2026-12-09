@@ -195,26 +195,26 @@ PanelWindow {
         function targetWidth() {
             switch (shell.active) {
             case "themes":
-                return Math.min(720, shell.width * 0.6);
+                return themeSwitcher.preferredWidth;
             case "controlCenter":
-                return Math.min(500, shell.width * 0.45);
+                return controlCenter.preferredWidth;
             case "network":
-                return Math.min(440, shell.width * 0.3);
+                return wifiNetworkView.preferredWidth;
             default:
-                return clockItem.implicitWidth + 48;
+                return clockItem.implicitWidth;
             }
         }
 
         function targetHeight() {
             switch (shell.active) {
             case "themes":
-                return 180;
+                return themeSwitcher.preferredHeight;
             case "controlCenter":
-                return 252;
+                return controlCenter.preferredHeight;
             case "network":
-                return 310;
+                return wifiNetworkView.preferredHeight;
             default:
-                return 30;
+                return clockItem.implicitHeight;
             }
         }
 

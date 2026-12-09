@@ -21,6 +21,9 @@ Item {
 
     signal dismissed
 
+    readonly property real preferredWidth: Math.min(480, shell.width * 0.4)
+    readonly property real preferredHeight: 12 + brightness.y + brightness.height + 12
+
     property bool active: shell.active === "controlCenter"
     readonly property int gap: 10
     readonly property int padH: 12

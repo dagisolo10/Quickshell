@@ -36,6 +36,19 @@ FocusScope {
     readonly property int cardHeight: 72
     readonly property int cardWidth: root.mode === "themes" ? 158 : 176
 
+    // ── Size the pill follows ───────────────────────────────
+    readonly property int hPad: 18
+    readonly property int vPad: 14
+    readonly property int layoutGap: 10
+    readonly property int visibleCards: 4
+    // viewport = N theme cards + gaps + 10px breathing room each side
+    readonly property int viewportWidth: visibleCards * 158 + (visibleCards - 1) * cardGap + 20
+    // card height + room for the 1.05 zoom and some air
+    readonly property int carouselHeight: cardHeight + 52
+
+    readonly property real preferredWidth: Math.min(shell.width * 0.9, viewportWidth + hPad * 2)
+    readonly property real preferredHeight: vPad * 2 + searchRow.implicitHeight + layoutGap + carouselHeight
+
     Behavior on opacity {
         NumberAnimation {
             duration: shell.active === "themes" ? 320 : 160
@@ -320,15 +333,17 @@ PY`];
     }
 
     ColumnLayout {
-        anchors.fill: parent
-        anchors.topMargin: 14
-        anchors.leftMargin: 18
-        anchors.rightMargin: 18
-        anchors.bottomMargin: 14
-        spacing: 10
+        id: content
+        spacing: root.layoutGap
+        width: root.preferredWidth - root.hPad * 2
+        height: root.preferredHeight - root.vPad * 2
+        anchors.top: parent.top
+        anchors.topMargin: root.vPad
+        anchors.horizontalCenter: parent.horizontalCenter
 
         // * Search input section
         RowLayout {
+            id: searchRow
             Layout.fillWidth: true
             spacing: 8
 
@@ -428,7 +443,7 @@ PY`];
         Item {
             id: carousel
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            Layout.preferredHeight: root.carouselHeight
 
             Flickable {
                 id: flick

@@ -32,6 +32,14 @@ Item {
         return c;
     }
 
+    readonly property real minListHeight: 72   // enough for the "Scanning / Wi-Fi is off" state
+    readonly property real maxListHeight: 400 // taller than this and the list scrolls
+    readonly property real preferredWidth: Math.min(440, shell.width * 0.3)
+    readonly property real preferredHeight: {
+        const list = Math.max(minListHeight, Math.min(maxListHeight, availableWifiList.contentHeight));
+        return 28 + headerRow.implicitHeight + content.spacing + list;  // 28 = the 14px margins top and bottom
+    }
+
     // Flat list the ListView shows: group headers and networks, in display order.
     ListModel {
         id: netModel
@@ -301,11 +309,15 @@ Item {
 
     // ── Layout ──────────────────────────────────────────────
     ColumnLayout {
+        id: content            // <- add
+
         anchors.fill: parent
         spacing: 10
 
         // * Header row
         RowLayout {
+            id: headerRow      // <- add
+
             Layout.fillWidth: true
             spacing: 8
 

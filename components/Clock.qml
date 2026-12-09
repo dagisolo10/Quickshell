@@ -4,8 +4,8 @@ import Quickshell
 
 Item {
     anchors.centerIn: parent
-    implicitWidth: label.implicitWidth
-    implicitHeight: label.implicitHeight
+    implicitWidth: label.implicitWidth + 48
+    implicitHeight: label.implicitHeight + 20
 
     SystemClock {
         id: clock
@@ -31,6 +31,7 @@ Item {
         font.pixelSize: 12
         elide: Text.ElideRight
         visible: opacity > 0.01
+        anchors.centerIn: parent
         font.family: 'Font Awesome'
         opacity: shell.active === "none" ? 1 : 0
         text: Qt.formatDateTime(clock.date, "hh:mm:ss")
