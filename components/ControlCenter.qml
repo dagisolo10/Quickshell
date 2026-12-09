@@ -90,7 +90,7 @@ Item {
             anchors.top: header.bottom
 
             ControlTile {
-                id: wifi
+                id: wifiTile
                 on: true
                 icon: "\uf1eb"
                 title: "Wi-Fi"
@@ -98,11 +98,14 @@ Item {
                 subtitle: "Atlantis 5G"
                 width: root.spanWidth(1)
 
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: wifi.on = !wifi.on
-                    cursorShape: Qt.PointingHandCursor
+                openAction: () => {
+                    if (!wifiTile.on) {
+                        wifiTile.on = true;
+                    }
+
+                    shell.active = "network";
                 }
+                iconToggle: () => wifiTile.on = !wifiTile.on
             }
 
             ControlTile {
@@ -114,11 +117,7 @@ Item {
                 width: root.spanWidth(2)
                 subtitle: "Raptor Lake-P/U/H cAVS HDMI / DisplayPort 1"
 
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: audio.on = !audio.on
-                    cursorShape: Qt.PointingHandCursor
-                }
+                iconToggle: () => audio.on = !audio.on
             }
         }
 
@@ -140,11 +139,7 @@ Item {
                 height: parent.height
                 width: root.spanWidth(1)
 
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: bt.on = !bt.on
-                    cursorShape: Qt.PointingHandCursor
-                }
+                iconToggle: () => bt.on = !bt.on
             }
 
             ControlTile {
@@ -156,11 +151,7 @@ Item {
                 height: parent.height
                 width: root.spanWidth(1)
 
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: peace.on = !peace.on
-                    cursorShape: Qt.PointingHandCursor
-                }
+                iconToggle: () => peace.on = !peace.on
             }
 
             ControlTile {
@@ -172,11 +163,7 @@ Item {
                 height: parent.height
                 width: root.spanWidth(1)
 
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: nightLight.on = !nightLight.on
-                }
+                iconToggle: () => Qt.on = !Qt.on
             }
         }
 

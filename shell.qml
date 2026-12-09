@@ -11,8 +11,8 @@ PanelWindow {
     property int maxExpandedHeight: 640
 
     property int animSpeed: 500
-    property string active: "none"
-    property bool dismissAreaEnabled: shell.active === "themes" || shell.active === "controlCenter" // shell.active != "none"
+    property string active: "none" // "none" | "themes" | "controlCenter" | "network"
+    property bool dismissAreaEnabled: shell.active !== "none"
 
     IpcHandler {
         target: "theme"
@@ -25,6 +25,13 @@ PanelWindow {
         target: "controlCenter"
         function toggle(): void {
             shell.active = shell.active === "controlCenter" ? "none" : "controlCenter";
+        }
+    }
+
+    IpcHandler {
+        target: "network"
+        function toggle(): void {
+            shell.active = shell.active === "network" ? "none" : "network";
         }
     }
 
@@ -76,6 +83,8 @@ PanelWindow {
                 return 24;
             case "controlCenter":
                 return 20;
+            case "network":
+                return 20;
             default:
                 return 16;
             }
@@ -87,6 +96,8 @@ PanelWindow {
                 return Math.min(720, shell.width * 0.6);
             case "controlCenter":
                 return Math.min(500, shell.width * 0.45);
+            case "network":
+                return Math.min(440, shell.width * 0.3);
             default:
                 return clockItem.implicitWidth + 48;
             }
@@ -98,6 +109,8 @@ PanelWindow {
                 return 180;
             case "controlCenter":
                 return 252;
+            case "network":
+                return 310;
             default:
                 return 30;
             }
@@ -120,6 +133,10 @@ PanelWindow {
 
         ControlCenter {
             id: controlCenter
+        }
+
+        Network {
+            id: wifiNetworkView
         }
 
         Behavior on implicitWidth {

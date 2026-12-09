@@ -9,6 +9,9 @@ Rectangle {
     property string subtitle
     property bool on: false
 
+    property var iconToggle: null
+    property var openAction: null
+
     radius: 16
     implicitHeight: 48
     color: tile.on ? theme.accent : theme.withAlpha(theme.fg, 0.06)
@@ -43,6 +46,16 @@ Rectangle {
                 anchors.centerIn: parent
                 color: tile.on ? theme.bg : theme.fg
                 font.family: "Font Awesome 7 Free Solid"
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (typeof iconToggle === "function") {
+                            iconToggle();
+                        }
+                    }
+                }
             }
         }
 
@@ -50,6 +63,16 @@ Rectangle {
             spacing: 2
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    if (typeof openAction === "function") {
+                        openAction();
+                    }
+                }
+            }
 
             Text {
                 text: tile.title
