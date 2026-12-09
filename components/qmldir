@@ -1,3 +1,7 @@
 module components
-ThemeSwitcher 1.0 ThemeSwitcher.qml
+Clock 1.0 Clock.qml
 Themes 1.0 Themes.qml
+ControlTile 1.0 ControlTile.qml
+LevelSlider 1.0 LevelSlider.qml
+ControlCenter 1.0 ControlCenter.qml
+ThemeSwitcher 1.0 ThemeSwitcher.qml

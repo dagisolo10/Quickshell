@@ -5,12 +5,18 @@ import Quickshell.Io
 FocusScope {
     id: root
 
-    property bool active: false
-    property var themeColors: null
-    property color surfaceColor: "#040e0d"
+    width: pill.width
+    height: pill.height
+    anchors.centerIn: pill
+    onDismissed: shell.active = "none"
+
+    visible: opacity > 0.01
+    opacity: shell.active === "themes" ? 1 : 0
 
     signal dismissed
 
+    property color surfaceColor: pill.color
+    property bool active: shell.active === "themes"
     property var themes: []
     property string query: ""
     property var wallpapers: []
@@ -29,6 +35,13 @@ FocusScope {
     readonly property int cardGap: 12
     readonly property int cardHeight: 72
     readonly property int cardWidth: root.mode === "themes" ? 158 : 176
+
+    Behavior on opacity {
+        NumberAnimation {
+            duration: shell.active === "themes" ? 320 : 160
+            easing.type: shell.active === "themes" ? Easing.OutQuint : Easing.OutCubic
+        }
+    }
 
     onActiveChanged: {
         if (active) {
@@ -329,7 +342,7 @@ PY`];
                     font.pixelSize: 11
                     anchors.centerIn: parent
                     font.family: "Font Awesome 7 Free Solid"
-                    color: themeColors.withAlpha(themeColors.fg, backMouse.containsMouse ? 1.0 : 0.6)
+                    color: theme.withAlpha(theme.fg, backMouse.containsMouse ? 1.0 : 0.6)
                 }
                 MouseArea {
                     id: backMouse
@@ -345,7 +358,7 @@ PY`];
                 text: "\uf002"
                 font.pixelSize: 12
                 font.family: "Font Awesome 7 Free Solid"
-                color: themeColors.withAlpha(themeColors.fg, 0.45)
+                color: theme.withAlpha(theme.fg, 0.45)
             }
 
             // * Search input
@@ -355,11 +368,11 @@ PY`];
                 font.weight: 500
                 text: root.query
                 font.pixelSize: 12
-                color: themeColors.fg
+                color: theme.fg
                 Layout.fillWidth: true
                 Layout.preferredHeight: 18
-                selectionColor: themeColors.accent
-                selectedTextColor: themeColors.bg
+                selectionColor: theme.accent
+                selectedTextColor: theme.bg
 
                 onTextChanged: {
                     if (root.query !== text) {
@@ -396,7 +409,7 @@ PY`];
                     anchors.left: parent.left
                     visible: parent.text.length === 0
                     anchors.verticalCenter: parent.verticalCenter
-                    color: themeColors.withAlpha(themeColors.fg, 0.35)
+                    color: theme.withAlpha(theme.fg, 0.35)
                     text: root.mode === "themes" ? "Search themes" : "Search wallpapers"
                 }
             }
@@ -407,7 +420,7 @@ PY`];
                 font.weight: 600
                 elide: Text.ElideRight
                 Layout.maximumWidth: 140
-                color: themeColors.withAlpha(themeColors.fg, 0.35)
+                color: theme.withAlpha(theme.fg, 0.35)
                 text: root.mode === "themes" ? root.filteredThemes.length + " themes" : root.activeThemeName
             }
         }
@@ -522,7 +535,7 @@ PY`];
                                 anchors.fill: parent
                                 border.width: card.selected ? 2 : 0
                                 color: root.mode === "themes" ? (modelData.bg || root.surfaceColor) : root.surfaceColor
-                                border.color: card.selected ? (root.mode === "themes" ? (modelData.accent || themeColors.accent) : themeColors.accent) : themeColors.withAlpha(themeColors.fg, cardMouse.containsMouse ? 0.28 : 0.12)
+                                border.color: card.selected ? (root.mode === "themes" ? (modelData.accent || theme.accent) : theme.accent) : theme.withAlpha(theme.fg, cardMouse.containsMouse ? 0.28 : 0.12)
 
                                 Column {
                                     spacing: 10
@@ -546,7 +559,7 @@ PY`];
                                                 radius: 5
                                                 border.width: 1
                                                 color: modelData || "#888"
-                                                border.color: themeColors.withAlpha("#000000", 0.18)
+                                                border.color: theme.withAlpha("#000000", 0.18)
                                             }
                                         }
                                     }
@@ -564,7 +577,7 @@ PY`];
                                             anchors.left: parent.left
                                             anchors.right: parent.right
                                             text: modelData.name || modelData.id
-                                            color: modelData.fg || themeColors.fg
+                                            color: modelData.fg || theme.fg
                                             font.weight: card.selected ? 700 : 500
                                             horizontalAlignment: Text.AlignHCenter
                                         }
@@ -575,7 +588,7 @@ PY`];
                                             radius: 3
                                             visible: card.isActiveTheme
                                             anchors.right: parent.right
-                                            color: modelData.accent || themeColors.accent
+                                            color: modelData.accent || theme.accent
                                             anchors.verticalCenter: nameText.verticalCenter
                                         }
                                     }
@@ -608,7 +621,7 @@ PY`];
                                             anchors.left: parent.left
                                             anchors.right: parent.right
                                             anchors.bottom: parent.bottom
-                                            color: themeColors.withAlpha("#000000", 0.45)
+                                            color: theme.withAlpha("#000000", 0.45)
                                         }
 
                                         Text {
@@ -681,7 +694,7 @@ PY`];
             Text {
                 font.pixelSize: 11
                 anchors.centerIn: parent
-                color: themeColors.withAlpha(themeColors.fg, 0.45)
+                color: theme.withAlpha(theme.fg, 0.45)
                 text: root.mode === "themes" ? "No matching themes" : "No wallpapers"
                 visible: (root.mode === "themes" ? root.filteredThemes.length : root.wallpapers.length) === 0
             }

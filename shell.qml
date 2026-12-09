@@ -1,4 +1,3 @@
-// Top bar: the clock pill morphs into the theme switcher.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -13,12 +12,19 @@ PanelWindow {
 
     property int animSpeed: 500
     property string active: "none"
+    property bool dismissAreaEnabled: shell.active === "themes" || shell.active === "controlCenter" // shell.active != "none"
 
     IpcHandler {
         target: "theme"
-
         function toggle(): void {
             shell.active = shell.active === "themes" ? "none" : "themes";
+        }
+    }
+
+    IpcHandler {
+        target: "controlCenter"
+        function toggle(): void {
+            shell.active = shell.active === "controlCenter" ? "none" : "controlCenter";
         }
     }
 
@@ -36,10 +42,10 @@ PanelWindow {
         top: 6
     }
 
-    WlrLayershell.keyboardFocus: shell.active === "themes" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: shell.dismissAreaEnabled ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     mask: Region {
-        item: shell.active === "themes" ? dismissRegion : pill
+        item: shell.dismissAreaEnabled ? dismissRegion : pill
     }
 
     Item {
@@ -50,13 +56,8 @@ PanelWindow {
         MouseArea {
             anchors.fill: parent
             onClicked: shell.active = "none"
-            enabled: shell.active === "themes"
+            enabled: shell.dismissAreaEnabled
         }
-    }
-
-    SystemClock {
-        id: clock
-        precision: SystemClock.Seconds
     }
 
     color: "transparent"
@@ -68,14 +69,26 @@ PanelWindow {
 
         clip: true
         color: "#040e0d"
-        radius: shell.active === "themes" ? 24 : 16
+
+        function targetRadius() {
+            switch (shell.active) {
+            case "themes":
+                return 24;
+            case "controlCenter":
+                return 20;
+            default:
+                return 16;
+            }
+        }
 
         function targetWidth() {
             switch (shell.active) {
             case "themes":
-                return Math.min(720, shell.width - 200);
+                return Math.min(720, shell.width * 0.6);
+            case "controlCenter":
+                return Math.min(500, shell.width * 0.45);
             default:
-                return label.implicitWidth + 48;
+                return clockItem.implicitWidth + 48;
             }
         }
 
@@ -83,72 +96,30 @@ PanelWindow {
             switch (shell.active) {
             case "themes":
                 return 180;
+            case "controlCenter":
+                return 252;
             default:
                 return 30;
             }
         }
 
+        radius: targetRadius()
         implicitWidth: targetWidth()
         implicitHeight: targetHeight()
 
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
 
-        MouseArea {
-            hoverEnabled: true
-            anchors.fill: parent
-            onClicked: {
-                if (shell.active === "themes") {
-                    themeSwitcher.focusSearch();
-                } else {
-                    shell.active = "themes";
-                }
-            }
+        Clock {
+            id: clockItem
         }
 
-        // * Clock
-        Text {
-            id: label
-            color: theme.fg
-            font.weight: 600
-            font.pixelSize: 12
-            elide: Text.ElideRight
-            visible: opacity > 0.01
-            anchors.centerIn: parent
-            font.family: 'Font Awesome'
-            opacity: shell.active === "none" ? 1 : 0
-            text: Qt.formatDateTime(clock.date, "hh:mm:ss")
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: shell.animSpeed
-                    easing.type: Easing.OutQuint
-                }
-            }
-        }
-
-        // * theme switcher (lives inside the same morphing pill)
         ThemeSwitcher {
             id: themeSwitcher
+        }
 
-            width: parent.width
-            height: parent.height
-            anchors.centerIn: parent
-
-            themeColors: theme
-            surfaceColor: pill.color
-            visible: opacity > 0.01
-            active: shell.active === "themes"
-            opacity: shell.active === "themes" ? 1 : 0
-
-            onDismissed: shell.active = "none"
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: shell.active === "themes" ? 320 : 160
-                    easing.type: shell.active === "themes" ? Easing.OutQuint : Easing.OutCubic
-                }
-            }
+        ControlCenter {
+            id: controlCenter
         }
 
         Behavior on implicitWidth {
