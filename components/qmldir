@@ -1,2 +1,3 @@
 module components
-PowerButton 1.0 PowerButton.qml
+ThemeSwitcher 1.0 ThemeSwitcher.qml
+Themes 1.0 Themes.qml
