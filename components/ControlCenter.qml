@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Io
 
 Item {
     id: root
@@ -8,9 +9,8 @@ Item {
     anchors.centerIn: pill
 
     visible: opacity > 0.01
-    opacity: shell.active === "controlCenter" ? 1 : 0
-
     onDismissed: shell.active = "none"
+    opacity: shell.active === "controlCenter" ? 1 : 0
 
     Behavior on opacity {
         NumberAnimation {
@@ -19,17 +19,44 @@ Item {
         }
     }
 
-    property bool active: shell.active === "controlCenter"
-
     signal dismissed
 
+    property bool active: shell.active === "controlCenter"
     readonly property int gap: 10
     readonly property int padH: 12
     readonly property real unitWidth: (availWidth - gap * 2) / 3
     readonly property real availWidth: Math.max(0, width - padH * 2)
 
+    // * Wifi-Network
+    readonly property string netName: (net.value || "").trim()
+    readonly property bool wifiOn: (wifiRadio.value || "").trim() === "enabled"
+    readonly property bool netConnected: netName !== "" && netName !== "Disconnected"
+    readonly property string netLabel: !wifiOn ? "Off" : (netConnected ? netName : "Not connected")
+
     function spanWidth(span) {
         return span <= 0 ? 0 : (unitWidth * span) + (gap * (span - 1));
+    }
+
+    function toggleWifi() {
+        wifiToggleProc.command = ["nmcli", "radio", "wifi", root.wifiOn ? "off" : "on"];
+        wifiToggleProc.running = true;
+        wifiPollTimer.restart();
+    }
+
+    Process {
+        id: wifiToggleProc
+        running: false
+    }
+
+    Timer {
+        id: wifiPollTimer
+        interval: 100
+        repeat: false
+        onTriggered: {
+            net.refresh();
+            wifiList.refresh();
+            wifiRadio.refresh();
+        }
     }
 
     Shortcut {
@@ -50,22 +77,9 @@ Item {
             height: 24
             width: parent.width
 
-            Text {
-                id: back
-                text: "\uf060"
-                font.pixelSize: 13
-                anchors.leftMargin: 10
-                anchors.left: parent.left
-                font.family: "Font Awesome 7 Free Solid"
-                anchors.verticalCenter: parent.verticalCenter
-                color: theme.withAlpha(theme.fg, backMouse.containsMouse ? 1.0 : 0.65)
-            }
-
-            MouseArea {
-                id: backMouse
-                anchors.fill: back
-                anchors.margins: -8
-                hoverEnabled: true
+            IconButton {
+                fg: theme.fg
+                glyph: "\uf060"
                 onClicked: root.dismissed()
             }
 
@@ -90,22 +104,20 @@ Item {
             anchors.top: header.bottom
 
             ControlTile {
-                id: wifiTile
-                on: true
+                on: wifiOn
                 icon: "\uf1eb"
                 title: "Wi-Fi"
+                subtitle: netLabel
                 height: parent.height
-                subtitle: "Atlantis 5G"
                 width: root.spanWidth(1)
-
+                iconToggle: toggleWifi
                 openAction: () => {
-                    if (!wifiTile.on) {
-                        wifiTile.on = true;
+                    if (!wifiOn) {
+                        toggleWifi();
                     }
 
                     shell.active = "network";
                 }
-                iconToggle: () => wifiTile.on = !wifiTile.on
             }
 
             ControlTile {

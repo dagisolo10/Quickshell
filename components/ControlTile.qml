@@ -32,35 +32,14 @@ Rectangle {
         }
         spacing: 10
 
-        Rectangle {
-            radius: width / 2
-            Layout.preferredWidth: 28
-            Layout.preferredHeight: 28
-            Layout.alignment: Qt.AlignVCenter
-            color: tile.on ? theme.withAlpha(theme.bg, 0.16) : theme.withAlpha(theme.accent, 0.25)
-
-            Text {
-                id: iconText
-                text: tile.icon
-                font.pixelSize: 12
-                anchors.centerIn: parent
-                color: tile.on ? theme.bg : theme.fg
-                font.family: "Font Awesome 7 Free Solid"
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (typeof iconToggle === "function") {
-                            iconToggle();
-                        }
-                    }
-                }
-            }
+        IconButton {
+            glyph: tile.icon
+            onClicked: iconToggle
+            fg: tile.on ? theme.bg : theme.fg
         }
 
         ColumnLayout {
-            spacing: 2
+            spacing: 0
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
 
