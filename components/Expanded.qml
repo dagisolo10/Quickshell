@@ -139,6 +139,45 @@ Item {
                         elide: Text.ElideRight
                         font.family: "Font Awesome"
                         text: shell.player ? (shell.player.trackTitle || "Unknown track") : "Nothing playing"
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+
+                            Timer {
+                                id: toggleTimer
+                                interval: 200
+                                repeat: false
+                                onTriggered: {
+                                    if (shell.player) {
+                                        shell.player.togglePlaying();
+                                    }
+                                }
+                            }
+
+                            onClicked: mouse => {
+                                if (!shell.player) {
+                                    return;
+                                }
+                                if (mouse.button === Qt.RightButton) {
+                                    toggleTimer.stop();
+                                    shell.player.previous();
+                                } else if (mouse.button === Qt.LeftButton) {
+                                    toggleTimer.restart();
+                                }
+                            }
+
+                            onDoubleClicked: mouse => {
+                                if (!shell.player) {
+                                    return;
+                                }
+                                if (mouse.button === Qt.LeftButton) {
+                                    toggleTimer.stop();
+                                    shell.player.next();
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -186,7 +225,7 @@ Item {
         Rectangle {
             radius: 12
             color: theme.bg
-            width: settingsRow.implicitWidth + 24
+            width: settingsRow.implicitWidth + 30
             height: settingsRow.implicitHeight + 12
 
             RowLayout {
@@ -210,7 +249,7 @@ Item {
                 }
 
                 RowLayout {
-                    spacing: 2
+                    spacing: 4
 
                     Text {
                         id: battery
