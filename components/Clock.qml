@@ -1,46 +1,47 @@
-// Clock.qml
 import QtQuick
+import QtQuick.Layouts
 import Quickshell
 
 Item {
     anchors.centerIn: parent
-    implicitWidth: label.implicitWidth + 48
-    implicitHeight: label.implicitHeight + 20
+    implicitWidth: clockLabel.implicitWidth + 32
+    implicitHeight: clockLabel.implicitHeight + 20
+
+    visible: opacity > 0.01
+    opacity: shell.active === "none" ? 1 : 0
 
     SystemClock {
         id: clock
-        precision: SystemClock.Seconds
+        precision: SystemClock.Minutes
     }
 
     MouseArea {
         hoverEnabled: true
         anchors.fill: parent
-        onClicked: {
-            if (shell.active === "controlCenter") {
-                themeSwitcher.focusSearch();
-            } else if (shell.active === "none") {
-                shell.active = "controlCenter";
-            }
+        cursorShape: Qt.PointingHandCursor
+        onEntered: shell.active = "expanded"
+    }
+
+    RowLayout {
+        id: clockLabel
+        spacing: 8
+        anchors.centerIn: parent
+
+        EqualizerBars {}
+
+        Text {
+            font.weight: 600
+            font.pixelSize: 12
+            color: theme.fgPrimary
+            font.family: "Font Awesome"
+            text: Qt.formatDateTime(clock.date, "hh:mm")
         }
     }
 
-    Text {
-        id: label
-        color: theme.fg
-        font.weight: 600
-        font.pixelSize: 12
-        elide: Text.ElideRight
-        visible: opacity > 0.01
-        anchors.centerIn: parent
-        font.family: 'Font Awesome'
-        opacity: shell.active === "none" ? 1 : 0
-        text: Qt.formatDateTime(clock.date, "hh:mm:ss")
-
-        Behavior on opacity {
-            NumberAnimation {
-                duration: shell.animSpeed
-                easing.type: Easing.OutQuint
-            }
+    Behavior on opacity {
+        NumberAnimation {
+            duration: shell.animSpeed
+            easing.type: Easing.OutQuint
         }
     }
 }

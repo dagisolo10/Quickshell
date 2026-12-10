@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "components"
+import Quickshell.Services.Mpris
 
 PanelWindow {
     id: shell
@@ -11,11 +12,10 @@ PanelWindow {
     property int maxExpandedHeight: 640
 
     property int animSpeed: 500
-    property string active: "none" // "none" | "themes" | "controlCenter" | "network"
-    property bool dismissAreaEnabled: shell.active !== "none"
+    property string active: "none" // "none" | "themes" | "controlCenter" | "network | "expanded"
+    property bool dismissAreaEnabled: shell.active !== "none" // ! comment
+    readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
 
-    // Splits one line of `nmcli -t` output on unescaped ":" and
-    // unescapes "\:" and "\\" (so SSIDs containing colons survive).
     function splitTerse(line) {
         const out = [];
         let cur = "";
@@ -35,7 +35,6 @@ PanelWindow {
         return out;
     }
 
-    // `nmcli -t -f NAME,TYPE connection show` -> { profileName: true } for Wi-Fi profiles
     function parseKnown(text) {
         const names = {};
         const lines = (text || "").split(/\n/);
@@ -58,7 +57,6 @@ PanelWindow {
         const best = {};
 
         for (const line of lines) {
-            // IN-USE:SSID:SIGNAL:SECURITY
             const p = splitTerse(line);
             if (p.length < 4) {
                 continue;
@@ -71,7 +69,6 @@ PanelWindow {
                 continue;
             }
 
-            // same SSID can show up on several access points: keep the connected / strongest one
             const prev = best[ssid];
             if (prev && (prev.connected || (!inUse && prev.signal >= signal))) {
                 continue;
@@ -92,7 +89,6 @@ PanelWindow {
 
         const out = Object.keys(best).map(k => best[k]);
 
-        // saved networks that aren't in range right now (so they can still be forgotten)
         for (const name in known) {
             if (!best[name]) {
                 out.push({
@@ -108,8 +104,6 @@ PanelWindow {
             }
         }
 
-        // groups: Known (saved + in range) -> Other (never connected) -> Out of Range (saved, not nearby)
-        // Signal is bucketed to 10% steps and ties go alphabetical, so rows don't shuffle on tiny signal jitter.
         const rank = g => g === "Known Networks" ? 0 : g === "Other Networks" ? 1 : 2;
         out.sort((a, b) => (rank(a.group) - rank(b.group)) || (b.connected - a.connected) || (Math.round(b.signal / 10) - Math.round(a.signal / 10)) || a.ssid.localeCompare(b.ssid));
 
@@ -179,19 +173,6 @@ PanelWindow {
         clip: true
         color: "#040e0d"
 
-        function targetRadius() {
-            switch (shell.active) {
-            case "themes":
-                return 24;
-            case "controlCenter":
-                return 20;
-            case "network":
-                return 20;
-            default:
-                return 16;
-            }
-        }
-
         function targetWidth() {
             switch (shell.active) {
             case "themes":
@@ -200,6 +181,8 @@ PanelWindow {
                 return controlCenter.preferredWidth;
             case "network":
                 return wifiNetworkView.preferredWidth;
+            case "expanded":
+                return expanded.preferredWidth;
             default:
                 return clockItem.implicitWidth;
             }
@@ -213,12 +196,14 @@ PanelWindow {
                 return controlCenter.preferredHeight;
             case "network":
                 return wifiNetworkView.preferredHeight;
+            case "expanded":
+                return expanded.preferredHeight;
             default:
                 return clockItem.implicitHeight;
             }
         }
 
-        radius: targetRadius()
+        radius: 24
         implicitWidth: targetWidth()
         implicitHeight: targetHeight()
 
@@ -239,6 +224,16 @@ PanelWindow {
 
         Network {
             id: wifiNetworkView
+        }
+
+        Expanded {
+            id: expanded
+        }
+
+        Poller {
+            id: mediaPoller
+            interval: 2000
+            command: "playerctl metadata --format '{{status}}\x1f{{title}}\x1f{{artist}}\x1f{{mpris:artUrl}}' 2>/dev/null || true"
         }
 
         Poller {
