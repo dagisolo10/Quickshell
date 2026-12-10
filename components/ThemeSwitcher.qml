@@ -679,10 +679,10 @@ PY`];
 
         Text {
             font.pixelSize: 11
-            Layout.alignment: Qt.AlignHCenter
+            anchors.centerIn: parent
             color: theme.withAlpha(theme.fg, 0.45)
-            text: root.mode === "themes" ? "No matching themes" : "No wallpapers"
             visible: root.activeItems.length === 0
+            text: root.mode === "themes" ? "No matching themes" : "No wallpapers"
         }
     }
 }

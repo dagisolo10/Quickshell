@@ -203,7 +203,7 @@ Item {
             Text {
                 id: time
                 font.weight: 700
-                font.pixelSize: 16
+                font.pixelSize: 20
                 color: theme.fgPrimary
                 font.family: "Font Awesome"
                 Layout.alignment: Qt.AlignHCenter
@@ -212,8 +212,8 @@ Item {
 
             Text {
                 id: date
-                font.weight: 600
-                font.pixelSize: 10
+                font.weight: 500
+                font.pixelSize: 11
                 font.family: "Font Awesome"
                 Layout.alignment: Qt.AlignHCenter
                 color: theme.withAlpha(theme.fgMuted, 1)
