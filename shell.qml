@@ -260,6 +260,12 @@ PanelWindow {
             command: "nmcli radio wifi 2>/dev/null || echo disabled"
         }
 
+        Poller {
+            id: bat
+            interval: 5000
+            command: "sh -c 'cat /sys/class/power_supply/BAT0/status /sys/class/power_supply/BAT0/capacity 2>/dev/null'"
+        }
+
         Behavior on implicitWidth {
             NumberAnimation {
                 duration: shell.animSpeed

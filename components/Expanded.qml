@@ -22,6 +22,45 @@ Item {
     onDismissed: shell.active = "none" // ! comment
     opacity: shell.active === "expanded" ? 1 : 0
 
+    // * Battery
+    readonly property bool charging: batRaw === "charging"
+    readonly property var batParts: (bat.value || "").trim().split(/\r?\n/)
+    readonly property string batRaw: (batParts[0] || "").trim().toLowerCase()
+    readonly property int percent: {
+        const raw = parseInt((batParts[1] || "0").replace("%", "").trim(), 10);
+        return Number.isNaN(raw) ? 0 : Math.max(0, Math.min(100, raw));
+    }
+
+    readonly property color levelAccent: {
+        if (expandedView.percent <= 15)
+            return theme.bad;
+        if (expandedView.charging || expandedView.percent >= 100)
+            return theme.good;
+        if (expandedView.percent <= 30)
+            return theme.warn;
+        return theme.fgMuted;
+    }
+
+    function iconName() {
+        if (expandedView.charging)
+            return "battery_android_frame_bolt";
+        if (expandedView.percent <= 10)
+            return "battery_android_0";
+        if (expandedView.percent <= 25)
+            return "battery_android_1";
+        if (expandedView.percent <= 40)
+            return "battery_android_2";
+        if (expandedView.percent <= 55)
+            return "battery_android_3";
+        if (expandedView.percent <= 70)
+            return "battery_android_4";
+        if (expandedView.percent <= 85)
+            return "battery_android_5";
+        if (expandedView.percent < 100)
+            return "battery_android_6";
+        return "battery_android_full";
+    }
+
     Behavior on opacity {
         NumberAnimation {
             duration: shell.active === "expanded" ? 320 : 160
@@ -171,13 +210,28 @@ Item {
                     }
                 }
 
-                Text {
-                    id: battery
-                    text: "\uf240"
-                    color: theme.fg
-                    font.weight: 600
-                    font.pixelSize: 13
-                    font.family: "Font Awesome"
+                RowLayout {
+                    spacing: 4
+
+                    Text {
+                        id: battery
+                        font.weight: 600
+                        font.pixelSize: 16
+                        text: expandedView.iconName()
+                        color: expandedView.levelAccent
+                        font.family: "Material Symbols Rounded"
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        id: batteryPercent
+                        font.weight: 700
+                        font.pixelSize: 11
+                        font.family: "Font Awesome"
+                        color: expandedView.levelAccent
+                        text: expandedView.percent + "%"
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                 }
             }
         }
