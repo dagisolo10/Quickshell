@@ -177,7 +177,7 @@ Item {
                 font.pixelSize: 10
                 font.family: "Font Awesome"
                 Layout.alignment: Qt.AlignHCenter
-                color: theme.withAlpha(theme.fgPrimary, 0.45)
+                color: theme.withAlpha(theme.fgMuted, 1)
                 text: Qt.formatDateTime(clock.date, "dddd, MMMM d")
             }
         }
@@ -191,7 +191,7 @@ Item {
 
             RowLayout {
                 id: settingsRow
-                spacing: 12
+                spacing: 16
                 anchors.centerIn: parent
 
                 Text {
@@ -203,7 +203,6 @@ Item {
                     color: wifiNetworkView.wifiOn ? theme.good : theme.fg
 
                     MouseArea {
-                        id: wifiMouse
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: shell.active = "network"
@@ -211,7 +210,7 @@ Item {
                 }
 
                 RowLayout {
-                    spacing: 4
+                    spacing: 2
 
                     Text {
                         id: battery
@@ -231,6 +230,12 @@ Item {
                         color: expandedView.levelAccent
                         text: expandedView.percent + "%"
                         anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: shell.active = "power"
                     }
                 }
             }

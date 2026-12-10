@@ -12,7 +12,7 @@ PanelWindow {
     property int maxExpandedHeight: 640
 
     property int animSpeed: 500
-    property string active: "none" // "none" | "themes" | "controlCenter" | "network | "expanded"
+    property string active: "none" // "none" | "themes" | "controlCenter" | "network | "expanded" | "powerSettings"
     property bool dismissAreaEnabled: shell.active !== "none" // ! comment
     readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
 
@@ -183,6 +183,8 @@ PanelWindow {
                 return wifiNetworkView.preferredWidth;
             case "expanded":
                 return expanded.preferredWidth;
+            case "power":
+                return powerSettings.preferredWidth;
             default:
                 return clockItem.implicitWidth;
             }
@@ -198,6 +200,8 @@ PanelWindow {
                 return wifiNetworkView.preferredHeight;
             case "expanded":
                 return expanded.preferredHeight;
+            case "power":
+                return powerSettings.preferredHeight;
             default:
                 return clockItem.implicitHeight;
             }
@@ -228,6 +232,10 @@ PanelWindow {
 
         Expanded {
             id: expanded
+        }
+
+        PowerSettings {
+            id: powerSettings
         }
 
         Poller {
@@ -264,6 +272,12 @@ PanelWindow {
             id: bat
             interval: 5000
             command: "sh -c 'cat /sys/class/power_supply/BAT0/status /sys/class/power_supply/BAT0/capacity 2>/dev/null'"
+        }
+
+        Poller {
+            id: powerPoller
+            interval: 10000
+            command: "powerprofilesctl get 2>/dev/null || echo balanced"
         }
 
         Behavior on implicitWidth {
