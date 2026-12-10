@@ -47,15 +47,30 @@ Item {
     readonly property bool volMuted: queriedMuted
     readonly property int shownVolume: optimisticVolume >= 0 ? optimisticVolume : volPct
 
+    // * Brightness
+    property int queriedBrightness: 44
+    property int pendingBrightness: -1
+    property int optimisticBrightness: -1
+    property bool applyingBrightness: false
+
+    readonly property int brightPct: Math.max(0, Math.min(100, queriedBrightness))
+    readonly property int shownBrightness: optimisticBrightness >= 0 ? optimisticBrightness : brightPct
+
     onActiveChanged: {
         if (active) {
             refreshVolume();
+            refreshBrightness();
         }
     }
 
     onVolPctChanged: {
         if (optimisticVolume >= 0 && Math.abs(volPct - optimisticVolume) <= 1)
             optimisticVolume = -1;
+    }
+
+    onBrightPctChanged: {
+        if (optimisticBrightness >= 0 && Math.abs(brightPct - optimisticBrightness) <= 1)
+            optimisticBrightness = -1;
     }
 
     function refreshVolume() {
@@ -85,9 +100,35 @@ Item {
         const value = pendingVolume;
         pendingVolume = -1;
         applyingVolume = true;
-        // Dragging the slider is also an explicit "make sound" gesture.
+
         volSetProc.command = ["sh", "-c", "wpctl set-volume @DEFAULT_AUDIO_SINK@ " + value + "% && wpctl set-mute @DEFAULT_AUDIO_SINK@ 0"];
         volSetProc.running = true;
+    }
+
+    function refreshBrightness() {
+        if (!brightQueryProc.running) {
+            brightQueryProc.command = ["sh", "-c", "printf '%s|%s' \"$(brightnessctl g)\" \"$(brightnessctl m)\""];
+            brightQueryProc.running = true;
+        }
+    }
+
+    function setBrightness(percent) {
+        const value = Math.max(1, Math.min(100, Math.round(percent)));
+        optimisticBrightness = value;
+        pendingBrightness = value;
+        brightSettleTimer.restart();
+        flushBrightness();
+    }
+
+    function flushBrightness() {
+        if (pendingBrightness < 0 || applyingBrightness) {
+            return;
+        }
+        const value = pendingBrightness;
+        pendingBrightness = -1;
+        applyingBrightness = true;
+        brightSetProc.command = ["brightnessctl", "s", value + "%"];
+        brightSetProc.running = true;
     }
 
     function spanWidth(span) {
@@ -100,7 +141,6 @@ Item {
         wifiPollTimer.restart();
     }
 
-    // Event-driven PipeWire/Pulse audio watcher (zero polling)
     Process {
         id: audioWatchProc
         running: true
@@ -114,14 +154,37 @@ Item {
             }
         }
 
-        onExited: restartTimer.start()
+        onExited: audioRestartTimer.start()
     }
 
     Timer {
-        id: restartTimer
+        id: audioRestartTimer
         repeat: false
         interval: 1500
         onTriggered: audioWatchProc.running = true
+    }
+
+    Process {
+        id: brightWatchProc
+        running: true
+        command: ["brightnessctl", "--watch"]
+
+        stdout: SplitParser {
+            onRead: () => {
+                if (!root.applyingBrightness && root.optimisticBrightness < 0) {
+                    root.refreshBrightness();
+                }
+            }
+        }
+
+        onExited: brightRestartTimer.start()
+    }
+
+    Timer {
+        id: brightRestartTimer
+        repeat: false
+        interval: 1500
+        onTriggered: brightWatchProc.running = true
     }
 
     Process {
@@ -138,6 +201,22 @@ Item {
                     root.queriedVolume = Math.max(0, Math.min(100, pct));
                 }
                 root.queriedMuted = /\[MUTED\]/i.test(out);
+            }
+        }
+    }
+
+    Process {
+        id: brightQueryProc
+        running: false
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const parts = this.text.trim().split("|");
+                const cur = parseFloat(parts[0]);
+                const max = parseFloat(parts[1]);
+                if (!isNaN(cur) && !isNaN(max) && max > 0) {
+                    root.queriedBrightness = Math.max(0, Math.min(100, Math.round((cur / max) * 100)));
+                }
             }
         }
     }
@@ -164,10 +243,27 @@ Item {
         onExited: root.refreshVolume()
     }
 
+    Process {
+        id: brightSetProc
+        running: false
+
+        onExited: {
+            root.applyingBrightness = false;
+            root.refreshBrightness();
+            root.flushBrightness();
+        }
+    }
+
     Timer {
         id: volSettleTimer
         interval: 900
         onTriggered: root.optimisticVolume = -1
+    }
+
+    Timer {
+        id: brightSettleTimer
+        interval: 900
+        onTriggered: root.optimisticBrightness = -1
     }
 
     Timer {
@@ -315,11 +411,12 @@ Item {
         // * Brightness
         LevelSlider {
             id: brightness
-            level: 0.44
-            icon: "\uf185"
             width: parent.width
             anchors.topMargin: 12
             anchors.top: volume.bottom
+            level: root.shownBrightness / 100
+            icon: root.shownBrightness < 35 ? "\uf185" : "\uf185"
+            onLevelChangedByUser: value => root.setBrightness(value * 100)
         }
     }
 }
