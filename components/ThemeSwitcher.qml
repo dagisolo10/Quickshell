@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Io
+import Quickshell.Widgets
 
 FocusScope {
     id: root
@@ -15,13 +16,13 @@ FocusScope {
 
     signal dismissed
 
-    property color surfaceColor: pill.color
-    property bool active: shell.active === "themes"
     property var themes: []
     property string query: ""
     property var wallpapers: []
     property int selectedIndex: 0
     property string activeThemeName: ""
+    property color surfaceColor: pill.color
+    property bool active: shell.active === "themes"
     property string mode: "themes" // "themes" | "wallpapers"
 
     readonly property var filteredThemes: {
@@ -32,22 +33,30 @@ FocusScope {
         return root.themes.filter(t => (t.name || "").toLowerCase().indexOf(q) !== -1 || (t.id || "").toLowerCase().indexOf(q) !== -1);
     }
 
-    readonly property int cardGap: 12
-    readonly property int cardHeight: 72
-    readonly property int cardWidth: root.mode === "themes" ? 158 : 176
+    readonly property var activeItems: root.mode === "themes" ? root.filteredThemes : root.wallpapers
 
     // ── Size the pill follows ───────────────────────────────
     readonly property int hPad: 18
     readonly property int vPad: 14
     readonly property int layoutGap: 10
-    readonly property int visibleCards: 4
-    // viewport = N theme cards + gaps + 10px breathing room each side
-    readonly property int viewportWidth: visibleCards * 158 + (visibleCards - 1) * cardGap + 20
-    // card height + room for the 1.05 zoom and some air
-    readonly property int carouselHeight: cardHeight + 52
+    readonly property int rowHeight: 34
+    readonly property int rowSpacing: 4
+    readonly property int maxVisibleRows: 6
+    readonly property int selectedRowHeight: 80
 
-    readonly property real preferredWidth: Math.min(shell.width * 0.9, viewportWidth + hPad * 2)
-    readonly property real preferredHeight: vPad * 2 + searchRow.implicitHeight + layoutGap + carouselHeight
+    readonly property int listViewportHeight: {
+        const count = Math.min(root.maxVisibleRows, Math.max(1, root.activeItems.length));
+        if (root.activeItems.length === 0) {
+            return root.selectedRowHeight;
+        }
+        if (count === 1) {
+            return root.selectedRowHeight;
+        }
+        return root.selectedRowHeight + (count - 1) * root.rowHeight + (count - 1) * root.rowSpacing;
+    }
+
+    readonly property real preferredWidth: Math.min(shell.width * 0.9, 520)
+    readonly property real preferredHeight: vPad * 2 + searchRow.implicitHeight + layoutGap + listViewportHeight
 
     Behavior on opacity {
         NumberAnimation {
@@ -65,7 +74,7 @@ FocusScope {
             refreshThemes();
             Qt.callLater(() => {
                 searchField.forceActiveFocus();
-                flick.ensureVisible(root.selectedIndex);
+                listView.positionViewAtIndex(root.selectedIndex, ListView.Contain);
             });
         } else {
             mode = "themes";
@@ -77,7 +86,7 @@ FocusScope {
     onFilteredThemesChanged: {
         if (mode === "themes") {
             clampSelection();
-            Qt.callLater(() => flick.ensureVisible(root.selectedIndex));
+            Qt.callLater(() => listView.positionViewAtIndex(root.selectedIndex, ListView.Contain));
         }
     }
 
@@ -127,6 +136,25 @@ def theme_colors(directory):
         c = parse_css(os.path.join(directory, 'waybar.css'))
     return c
 
+def find_wallpapers(theme_id, directory):
+    dirs = [
+        os.path.expanduser('~/.config/omarchy/backgrounds/' + theme_id),
+        os.path.expanduser('~/.local/state/omarchy/theme-backgrounds/' + theme_id),
+        os.path.join(directory, 'backgrounds'),
+    ]
+    exts = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'}
+    seen = set()
+    out = []
+    for d in dirs:
+        if not os.path.isdir(d):
+            continue
+        for f in sorted(os.listdir(d)):
+            p = os.path.join(d, f)
+            if os.path.isfile(p) and os.path.splitext(f)[1].lower() in exts and p not in seen:
+                seen.add(p)
+                out.append(p)
+    return out
+
 def pretty(name):
     return re.sub(r'(^|-)([a-z])', lambda m: m.group(1) + m.group(2).upper(), name).replace('-', ' ')
 
@@ -154,7 +182,18 @@ for name in sorted(themes):
     accent = g('accent', 'theme_accent', 'blue') or '#89b4fa'
     sw = [g('red', 'color1'), g('green', 'color2'), g('yellow', 'color3'), g('blue', 'color4'), g('magenta', 'color5'), g('cyan', 'color6')]
     sw = [x for x in sw if x]
-    items.append({'id': name, 'name': pretty(name), 'dir': d, 'bg': bg, 'fg': fg, 'accent': accent, 'swatches': sw[:6]})
+    wps = find_wallpapers(name, d)
+    items.append({
+        'id': name,
+        'name': name,
+        'label': pretty(name),
+        'dir': d,
+        'bg': bg,
+        'fg': fg,
+        'accent': accent,
+        'swatches': sw[:6],
+        'preview': wps[0] if wps else ''
+    })
 print(json.dumps(items))
 PY`];
         themeProc.running = true;
@@ -212,7 +251,7 @@ PY`];
             return;
         }
         selectedIndex = Math.max(0, Math.min(list.length - 1, selectedIndex + delta));
-        flick.ensureVisible(selectedIndex);
+        listView.positionViewAtIndex(selectedIndex, ListView.Contain);
     }
 
     function activateCurrent() {
@@ -244,7 +283,7 @@ PY`];
         loadWallpapers(item.id);
         Qt.callLater(() => {
             searchField.forceActiveFocus();
-            flick.ensureVisible(0);
+            listView.positionViewAtIndex(0, ListView.Beginning);
         });
     }
 
@@ -265,7 +304,7 @@ PY`];
             const idx = themes.findIndex(t => t.id === activeThemeName);
             selectedIndex = idx >= 0 ? idx : 0;
             focusSearch();
-            Qt.callLater(() => flick.ensureVisible(selectedIndex));
+            Qt.callLater(() => listView.positionViewAtIndex(selectedIndex, ListView.Contain));
         } else {
             dismissed();
         }
@@ -280,7 +319,7 @@ PY`];
                     root.themes = JSON.parse(this.text.trim());
                     const idx = root.themes.findIndex(t => t.id === root.activeThemeName);
                     root.selectedIndex = idx >= 0 ? idx : 0;
-                    Qt.callLater(() => flick.ensureVisible(root.selectedIndex));
+                    Qt.callLater(() => listView.positionViewAtIndex(root.selectedIndex, ListView.Contain));
                 } catch (e) {
                     console.warn("theme parse failed:", e, this.text);
                     root.themes = [];
@@ -299,7 +338,7 @@ PY`];
                 const idx = root.themes.findIndex(t => t.id === root.activeThemeName);
                 if (idx >= 0) {
                     root.selectedIndex = idx;
-                    Qt.callLater(() => flick.ensureVisible(idx));
+                    Qt.callLater(() => listView.positionViewAtIndex(idx, ListView.Contain));
                 }
             }
         }
@@ -313,7 +352,7 @@ PY`];
                 try {
                     root.wallpapers = JSON.parse(this.text.trim());
                     root.selectedIndex = 0;
-                    Qt.callLater(() => flick.ensureVisible(0));
+                    Qt.callLater(() => listView.positionViewAtIndex(0, ListView.Beginning));
                 } catch (e) {
                     console.warn("wallpaper parse failed:", e);
                     root.wallpapers = [];
@@ -347,7 +386,6 @@ PY`];
             Layout.fillWidth: true
             spacing: 8
 
-            // * Back arrow
             Item {
                 visible: root.mode === "wallpapers"
                 Layout.preferredWidth: visible ? 16 : 0
@@ -357,7 +395,7 @@ PY`];
                     font.pixelSize: 11
                     anchors.centerIn: parent
                     font.family: "Font Awesome 7 Free Solid"
-                    color: theme.withAlpha(theme.fg, backMouse.containsMouse ? 1.0 : 0.6)
+                    color: theme.withAlpha(theme.fg, backMouse.containsMouse ? 1.0 : 0.65)
                 }
                 MouseArea {
                     id: backMouse
@@ -368,15 +406,13 @@ PY`];
                 }
             }
 
-            // * Search icon
             Text {
                 text: "\uf002"
                 font.pixelSize: 12
                 font.family: "Font Awesome 7 Free Solid"
-                color: theme.withAlpha(theme.fg, 0.45)
+                color: theme.withAlpha(theme.fg, 0.5)
             }
 
-            // * Search input
             TextInput {
                 id: searchField
                 clip: true
@@ -394,18 +430,18 @@ PY`];
                         root.query = text;
                     }
                     root.selectedIndex = 0;
-                    Qt.callLater(() => flick.ensureVisible(0));
+                    Qt.callLater(() => listView.positionViewAtIndex(0, ListView.Beginning));
                 }
 
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Escape) {
                         root.back();
                         event.accepted = true;
-                    } else if (event.key === Qt.Key_Left) {
-                        root.moveSelection(-1);
-                        event.accepted = true;
-                    } else if (event.key === Qt.Key_Right) {
+                    } else if (event.key === Qt.Key_Down) {
                         root.moveSelection(1);
+                        event.accepted = true;
+                    } else if (event.key === Qt.Key_Up) {
+                        root.moveSelection(-1);
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                         root.activateCurrent();
@@ -413,306 +449,240 @@ PY`];
                     } else if (event.key === Qt.Key_Backspace && text.length === 0 && root.mode === "wallpapers") {
                         root.back();
                         event.accepted = true;
-                    } else if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
-                        event.accepted = true;
                     }
                 }
 
-                // * Placeholder
                 Text {
                     font.pixelSize: 12
                     anchors.left: parent.left
                     visible: parent.text.length === 0
                     anchors.verticalCenter: parent.verticalCenter
-                    color: theme.withAlpha(theme.fg, 0.35)
-                    text: root.mode === "themes" ? "Search themes" : "Search wallpapers"
+                    color: theme.withAlpha(theme.fg, 0.4)
+                    text: root.mode === "themes" ? "Search themes..." : "Search wallpapers..."
                 }
             }
 
-            // * Count
+            // Counter matching screenshot style (e.g., 12/16)
             Text {
-                font.pixelSize: 9
+                font.pixelSize: 10
                 font.weight: 600
-                elide: Text.ElideRight
-                Layout.maximumWidth: 140
-                color: theme.withAlpha(theme.fg, 0.35)
-                text: root.mode === "themes" ? root.filteredThemes.length + " themes" : root.activeThemeName
+                font.family: "SF Mono"
+                color: theme.withAlpha(theme.fg, 0.45)
+                text: {
+                    const n = root.activeItems.length;
+                    const cur = n === 0 ? 0 : Math.min(n, root.selectedIndex + 1);
+                    return root.mode === "themes" ? (cur + "/" + n) : (root.activeThemeName ? (root.activeThemeName + " · " + cur + "/" + n) : (cur + "/" + n));
+                }
             }
         }
 
-        Item {
-            id: carousel
+        ListView {
+            id: listView
             Layout.fillWidth: true
-            Layout.preferredHeight: root.carouselHeight
+            Layout.preferredHeight: root.listViewportHeight
+            clip: true
+            spacing: root.rowSpacing
+            model: root.activeItems
+            currentIndex: root.selectedIndex
+            boundsBehavior: Flickable.StopAtBounds
 
-            Flickable {
-                id: flick
-                clip: true
-                anchors.fill: parent
-                contentHeight: height
-                interactive: true
-                boundsBehavior: Flickable.StopAtBounds
-                contentWidth: row.implicitWidth + sidePad * 2
-                flickableDirection: Flickable.HorizontalFlick
+            WheelHandler {
+                onWheel: event => {
+                    const step = (event.angleDelta.y > 0 || event.angleDelta.x > 0) ? -1 : 1;
+                    root.moveSelection(step);
+                }
+            }
 
-                readonly property real cardW: root.cardWidth
-                readonly property real gap: root.cardGap
-                readonly property real sidePad: Math.max(10, (width - cardW * 5 - gap * 4) / 2)
-                readonly property real cardH: root.cardHeight
+            delegate: Item {
+                id: rowItem
+                required property var modelData
+                required property int index
 
-                Behavior on contentX {
+                readonly property bool selected: index === root.selectedIndex
+                readonly property bool isCurrentTheme: root.mode === "themes" && modelData.id === root.activeThemeName
+                readonly property color rowBg: root.mode === "themes" ? (modelData.bg || "#181a20") : theme.withAlpha(theme.fg, 0.06)
+                readonly property color rowFg: root.mode === "themes" ? (modelData.fg || theme.fg) : theme.fg
+                readonly property color rowAccent: root.mode === "themes" ? (modelData.accent || theme.accent) : theme.accent
+                readonly property string previewPath: root.mode === "themes" ? (modelData.preview || "") : (modelData.path || "")
+
+                width: listView.width
+                height: selected ? root.selectedRowHeight : root.rowHeight
+
+                Behavior on height {
                     NumberAnimation {
-                        duration: 260
-                        easing.type: Easing.OutCubic
+                        duration: 300
+                        easing.type: Easing.OutQuint
                     }
                 }
 
-                function ensureVisible(index) {
-                    const list = root.currentList();
-                    if (index < 0 || index >= list.length) {
-                        return;
+                Rectangle {
+                    id: cardBox
+                    clip: true
+                    anchors.fill: parent
+                    radius: rowItem.selected ? 16 : 10
+                    color: rowItem.selected ? rowItem.rowBg : (rowHover.hovered ? theme.withAlpha(theme.fg, 0.06) : "transparent")
+
+                    Behavior on radius {
+                        NumberAnimation {
+                            duration: 180
+                            easing.type: Easing.OutCubic
+                        }
                     }
-                    const targetX = sidePad + index * (cardW + gap) - (width - cardW) / 2;
-                    const maxX = Math.max(0, contentWidth - width);
-                    contentX = Math.max(0, Math.min(maxX, targetX));
-                }
 
-                onMovementEnded: snapToNearest()
-                onFlickEnded: snapToNearest()
-                onWidthChanged: {
-                    if (root.active) {
-                        Qt.callLater(() => ensureVisible(root.selectedIndex));
-                    }
-                }
+                    // Right-side wallpaper preview on selected row fading into the card
+                    ClippingRectangle {
+                        anchors.fill: parent
+                        color: "transparent"
+                        radius: cardBox.radius
+                        visible: rowItem.selected && rowItem.previewPath !== ""
 
-                function snapToNearest() {
-                    const list = root.currentList();
-                    if (list.length === 0) {
-                        return;
-                    }
-                    const centerX = contentX + width / 2 - sidePad;
-                    const idx = Math.round((centerX - cardW / 2) / (cardW + gap));
-                    const clamped = Math.max(0, Math.min(list.length - 1, idx));
-                    if (root.selectedIndex !== clamped) {
-                        root.selectedIndex = clamped;
-                    }
-                    ensureVisible(clamped);
-                }
+                        Image {
+                            id: wpThumb
+                            cache: true
+                            asynchronous: true
+                            sourceSize.width: 480
+                            sourceSize.height: 220
+                            anchors.top: parent.top
+                            width: parent.width * 0.62
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            fillMode: Image.PreserveAspectCrop
+                            source: rowItem.previewPath ? ("file://" + rowItem.previewPath) : ""
+                        }
 
-                WheelHandler {
-                    onWheel: event => {
-                        const step = (event.angleDelta.y > 0 || event.angleDelta.x > 0) ? -1 : 1;
-                        root.moveSelection(step);
-                    }
-                }
-
-                Row {
-                    id: row
-                    spacing: flick.gap
-                    x: flick.sidePad
-                    y: Math.round((flick.height - flick.cardH) / 2)
-
-                    Repeater {
-                        model: root.currentList()
-
-                        delegate: Item {
-                            id: card
-                            required property var modelData
-                            required property int index
-
-                            readonly property bool selected: index === root.selectedIndex
-                            readonly property bool isActiveTheme: root.mode === "themes" && modelData.id === root.activeThemeName
-                            readonly property real dist: Math.abs(index - root.selectedIndex)
-                            readonly property real sideFade: selected ? 1.0 : (dist === 1 ? 0.46 : (dist === 2 ? 0.2 : 0.08))
-
-                            width: flick.cardW
-                            height: flick.cardH
-
-                            scale: selected ? 1.05 : (cardMouse.containsMouse ? 0.99 : 0.94)
-                            z: selected ? 2 : 1
-                            opacity: cardMouse.containsMouse ? Math.max(sideFade, 0.82) : sideFade
-
-                            Behavior on scale {
-                                NumberAnimation {
-                                    duration: 200
-                                    easing.type: Easing.OutCubic
+                        // Fade the picture into the card on the left and out again
+                        // on the right so it never ends on a hard edge. The clear
+                        // stops use the row colour at zero alpha so the gradient
+                        // blends hue instead of fading through black.
+                        Rectangle {
+                            anchors.fill: wpThumb
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop {
+                                    position: 0.0
+                                    color: rowItem.rowBg
                                 }
-                            }
-                            Behavior on opacity {
-                                NumberAnimation {
-                                    duration: 200
-                                    easing.type: Easing.OutCubic
+                                GradientStop {
+                                    position: 0.20
+                                    color: theme.withAlpha(rowItem.rowBg, 0.65)
                                 }
-                            }
-
-                            Rectangle {
-                                radius: 14
-                                anchors.fill: parent
-                                border.width: card.selected ? 2 : 0
-                                color: root.mode === "themes" ? (modelData.bg || root.surfaceColor) : root.surfaceColor
-                                border.color: card.selected ? (root.mode === "themes" ? (modelData.accent || theme.accent) : theme.accent) : theme.withAlpha(theme.fg, cardMouse.containsMouse ? 0.28 : 0.12)
-
-                                Column {
-                                    spacing: 10
-                                    anchors.centerIn: parent
-                                    width: parent.width - 20
-                                    visible: root.mode === "themes"
-
-                                    Row {
-                                        spacing: 5
-                                        anchors.horizontalCenter: parent.horizontalCenter
-
-                                        Repeater {
-                                            model: {
-                                                const base = (modelData.swatches && modelData.swatches.length > 0) ? modelData.swatches : [modelData.accent, modelData.fg, modelData.bg];
-                                                return base.slice(0, 6);
-                                            }
-                                            delegate: Rectangle {
-                                                required property var modelData
-                                                width: 9
-                                                height: 9
-                                                radius: 5
-                                                border.width: 1
-                                                color: modelData || "#888"
-                                                border.color: theme.withAlpha("#000000", 0.18)
-                                            }
-                                        }
-                                    }
-
-                                    Item {
-                                        width: parent.width
-                                        height: nameText.implicitHeight
-
-                                        Text {
-                                            id: nameText
-                                            font.pixelSize: 10
-                                            anchors.leftMargin: 4
-                                            anchors.rightMargin: 4
-                                            elide: Text.ElideRight
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            text: modelData.name || modelData.id
-                                            color: modelData.fg || theme.fg
-                                            font.weight: card.selected ? 700 : 500
-                                            horizontalAlignment: Text.AlignHCenter
-                                        }
-
-                                        Rectangle {
-                                            width: 5
-                                            height: 5
-                                            radius: 3
-                                            visible: card.isActiveTheme
-                                            anchors.right: parent.right
-                                            color: modelData.accent || theme.accent
-                                            anchors.verticalCenter: nameText.verticalCenter
-                                        }
-                                    }
+                                GradientStop {
+                                    position: 0.60
+                                    color: theme.withAlpha(rowItem.rowBg, 0.0)
                                 }
-
-                                Item {
-                                    clip: true
-                                    anchors.margins: 6
-                                    anchors.fill: parent
-                                    visible: root.mode === "wallpapers"
-
-                                    Rectangle {
-                                        radius: 9
-                                        clip: true
-                                        anchors.fill: parent
-                                        color: root.surfaceColor
-
-                                        Image {
-                                            cache: true
-                                            asynchronous: true
-                                            anchors.fill: parent
-                                            sourceSize.width: 360
-                                            sourceSize.height: 220
-                                            fillMode: Image.PreserveAspectCrop
-                                            source: modelData.path ? ("file://" + modelData.path) : ""
-                                        }
-
-                                        Rectangle {
-                                            height: 24
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.bottom: parent.bottom
-                                            color: theme.withAlpha("#000000", 0.45)
-                                        }
-
-                                        Text {
-                                            color: "#f5f5f5"
-                                            font.pixelSize: 9
-                                            anchors.margins: 6
-                                            elide: Text.ElideMiddle
-                                            anchors.left: parent.left
-                                            text: modelData.name || ""
-                                            anchors.right: parent.right
-                                            anchors.bottom: parent.bottom
-                                        }
-                                    }
+                                GradientStop {
+                                    position: 0.82
+                                    color: theme.withAlpha(rowItem.rowBg, 0.0)
                                 }
-                            }
-
-                            MouseArea {
-                                id: cardMouse
-                                hoverEnabled: true
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.selectedIndex = index;
-                                    root.activateCurrent();
+                                GradientStop {
+                                    position: 1.0
+                                    color: theme.withAlpha(rowItem.rowBg, 0.55)
                                 }
                             }
                         }
                     }
+
+                    // Row contents
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: rowItem.selected ? 16 : 14
+                        anchors.rightMargin: 14
+                        spacing: 12
+
+                        // Name & (when selected) color swatches underneath
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: rowItem.selected ? 8 : 0
+
+                            RowLayout {
+                                spacing: 6
+                                Layout.fillWidth: true
+
+                                Rectangle {
+                                    width: 5
+                                    height: 5
+                                    radius: 3
+                                    visible: rowItem.isCurrentTheme
+                                    color: rowItem.rowAccent
+                                }
+
+                                Text {
+                                    text: root.mode === "themes" ? (modelData.name || modelData.id) : (modelData.name || "")
+                                    color: rowItem.selected ? rowItem.rowFg : theme.withAlpha(theme.fg, 0.85)
+                                    font.family: "SF Mono"
+                                    font.pixelSize: rowItem.selected ? 15 : 12
+                                    font.weight: rowItem.selected ? 700 : 500
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            // Swatches shown on the expanded selected row
+                            Row {
+                                visible: rowItem.selected && root.mode === "themes"
+                                spacing: 7
+
+                                Repeater {
+                                    model: {
+                                        const base = (modelData.swatches && modelData.swatches.length > 0) ? modelData.swatches : [rowItem.rowAccent, rowItem.rowFg, rowItem.rowBg];
+                                        return base.slice(0, 6);
+                                    }
+
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        width: 8
+                                        height: 8
+                                        radius: 4
+                                        color: modelData || "#888"
+                                    }
+                                }
+                            }
+                        }
+
+                        // Right-side dots on unselected theme rows
+                        Row {
+                            visible: !rowItem.selected && root.mode === "themes"
+                            spacing: 4
+
+                            Repeater {
+                                model: {
+                                    const base = (modelData.swatches && modelData.swatches.length > 0) ? modelData.swatches : [rowItem.rowAccent, rowItem.rowFg];
+                                    return base.slice(0, 6);
+                                }
+
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    width: 5
+                                    height: 5
+                                    radius: 3
+                                    color: modelData || "#888"
+                                }
+                            }
+                        }
+                    }
+
+                    HoverHandler {
+                        id: rowHover
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            root.selectedIndex = index;
+                            root.activateCurrent();
+                        }
+                    }
                 }
             }
+        }
 
-            Rectangle {
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                width: 52
-                visible: root.mode === "themes" ? root.filteredThemes.length > 3 : root.wallpapers.length > 3
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop {
-                        position: 0.0
-                        color: root.surfaceColor
-                    }
-                    GradientStop {
-                        position: 1.0
-                        color: "transparent"
-                    }
-                }
-            }
-
-            Rectangle {
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                width: 52
-                visible: root.mode === "themes" ? root.filteredThemes.length > 3 : root.wallpapers.length > 3
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop {
-                        position: 0.0
-                        color: "transparent"
-                    }
-                    GradientStop {
-                        position: 1.0
-                        color: root.surfaceColor
-                    }
-                }
-            }
-
-            Text {
-                font.pixelSize: 11
-                anchors.centerIn: parent
-                color: theme.withAlpha(theme.fg, 0.45)
-                text: root.mode === "themes" ? "No matching themes" : "No wallpapers"
-                visible: (root.mode === "themes" ? root.filteredThemes.length : root.wallpapers.length) === 0
-            }
+        Text {
+            font.pixelSize: 11
+            Layout.alignment: Qt.AlignHCenter
+            color: theme.withAlpha(theme.fg, 0.45)
+            text: root.mode === "themes" ? "No matching themes" : "No wallpapers"
+            visible: root.activeItems.length === 0
         }
     }
 }
