@@ -1,5 +1,7 @@
 import QtQuick
+import QtQuick.Layouts
 import Quickshell.Io
+import Quickshell.Widgets
 
 Item {
     id: root
@@ -9,8 +11,9 @@ Item {
     anchors.centerIn: pill
 
     visible: opacity > 0.01
-    onDismissed: shell.active = "none"
     opacity: shell.active === "controlCenter" ? 1 : 0
+
+    onDismissed: shell.active = "none"
 
     Behavior on opacity {
         NumberAnimation {
@@ -21,20 +24,28 @@ Item {
 
     signal dismissed
 
-    readonly property real preferredWidth: Math.min(480, shell.width * 0.4)
-    readonly property real preferredHeight: 12 + brightness.y + brightness.height + 12
-
     property bool active: shell.active === "controlCenter"
+
+    readonly property int hPad: 18
+    readonly property int vPad: 14
     readonly property int gap: 10
-    readonly property int padH: 12
-    readonly property real unitWidth: (availWidth - gap * 2) / 3
-    readonly property real availWidth: Math.max(0, width - padH * 2)
+
+    readonly property real preferredWidth: Math.min(shell.width * 0.9, 520)
+    readonly property real preferredHeight: root.vPad * 2 + inner.implicitHeight
 
     // * Wifi-Network
     readonly property string netName: (net.value || "").trim()
     readonly property bool wifiOn: (wifiRadio.value || "").trim() === "enabled"
     readonly property bool netConnected: netName !== "" && netName !== "Disconnected"
     readonly property string netLabel: !wifiOn ? "Off" : (netConnected ? netName : "Not connected")
+
+    // * Local toggle state (same behaviour as before, not yet wired to system)
+    property bool btOn: false
+    property bool peaceOn: true
+    property bool nightLightOn: true
+
+    // * Current wallpaper for the banner blend
+    property string wallpaperPath: ""
 
     // * Volume
     property int queriedVolume: 0
@@ -56,10 +67,21 @@ Item {
     readonly property int brightPct: Math.max(0, Math.min(100, queriedBrightness))
     readonly property int shownBrightness: optimisticBrightness >= 0 ? optimisticBrightness : brightPct
 
+    // * Battery status shown in the header
+    readonly property string batteryLabel: {
+        const lines = (bat.value || "").trim().split("\n");
+        const status = (lines[0] || "").trim();
+        const capacity = (lines[1] || "").trim();
+        if (!capacity)
+            return "";
+        return capacity + "%" + (status === "Charging" ? " ↑" : "");
+    }
+
     onActiveChanged: {
         if (active) {
             refreshVolume();
             refreshBrightness();
+            wpPathProc.running = true;
         }
     }
 
@@ -129,10 +151,6 @@ Item {
         applyingBrightness = true;
         brightSetProc.command = ["brightnessctl", "s", value + "%"];
         brightSetProc.running = true;
-    }
-
-    function spanWidth(span) {
-        return span <= 0 ? 0 : (unitWidth * span) + (gap * (span - 1));
     }
 
     function toggleWifi() {
@@ -254,6 +272,16 @@ Item {
         }
     }
 
+    Process {
+        id: wpPathProc
+        running: false
+        command: ["sh", "-c", "readlink -f ~/.local/state/omarchy/current/background 2>/dev/null"]
+
+        stdout: StdioCollector {
+            onStreamFinished: root.wallpaperPath = this.text.trim()
+        }
+    }
+
     Timer {
         id: volSettleTimer
         interval: 900
@@ -283,139 +311,265 @@ Item {
         onActivated: root.dismissed()
     }
 
-    Item {
-        anchors.fill: parent
-        anchors.topMargin: 14
-        anchors.leftMargin: root.padH
-        anchors.rightMargin: root.padH
+    ColumnLayout {
+        id: inner
+        width: root.preferredWidth - root.hPad * 2
+        anchors.top: parent.top
+        anchors.topMargin: root.vPad
+        anchors.horizontalCenter: parent.horizontalCenter
+        spacing: root.gap
 
         // * Header
-        Item {
-            id: header
-            height: 24
-            width: parent.width
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 24
+            spacing: 10
 
-            IconButton {
-                fg: theme.fg
-                glyph: "\uf060"
-                onClicked: root.dismissed()
-            }
+            Rectangle {
+                width: 24
+                height: 24
+                radius: 12
+                color: backHover.hovered ? theme.withAlpha(theme.fg, 0.1) : theme.withAlpha(theme.fg, 0.05)
 
-            Text {
-                color: theme.fg
-                font.weight: 600
-                font.pixelSize: 15
-                anchors.leftMargin: 40
-                text: "Control Center"
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-            }
-        }
-
-        // * Wi-Fi / Audio (3-col grid: 1 span + 2 span)
-        Row {
-            id: rowA
-            height: 46
-            spacing: root.gap
-            width: parent.width
-            anchors.topMargin: 12
-            anchors.top: header.bottom
-
-            ControlTile {
-                on: wifiOn
-                icon: "\uf1eb"
-                title: "Wi-Fi"
-                subtitle: netLabel
-                height: parent.height
-                width: root.spanWidth(1)
-                iconToggle: toggleWifi
-                openAction: () => {
-                    if (!wifiOn) {
-                        toggleWifi();
+                Behavior on color {
+                    ColorAnimation {
+                        duration: 140
                     }
+                }
 
-                    shell.active = "network";
+                Text {
+                    text: "\uf060"
+                    font.family: "Font Awesome 7 Free Solid"
+                    font.pixelSize: 11
+                    anchors.centerIn: parent
+                    color: theme.withAlpha(theme.fg, 0.8)
+                }
+
+                HoverHandler {
+                    id: backHover
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.dismissed()
                 }
             }
 
-            ControlTile {
-                id: audio
-                on: true
-                icon: "\uf028"
-                title: "Audio"
-                height: parent.height
-                width: root.spanWidth(2)
-                subtitle: "Raptor Lake-P/U/H cAVS HDMI / DisplayPort 1"
+            Text {
+                text: "Control Center"
+                font.family: "SF Mono"
+                font.pixelSize: 15
+                font.weight: 700
+                color: theme.fg
+            }
 
-                iconToggle: () => audio.on = !audio.on
+            Item {
+                Layout.fillWidth: true
+            }
+
+            Text {
+                text: root.batteryLabel
+                font.family: "SF Mono"
+                font.pixelSize: 10
+                font.weight: 600
+                color: theme.withAlpha(theme.fg, 0.4)
             }
         }
 
-        // * Bluetooth / Peace / Night light (3-col grid: 1 + 1 + 1)
-        Row {
-            id: rowB
-            height: 44
+        // * Wi-Fi hero card with the current wallpaper blending in
+        Rectangle {
+            id: hero
+            Layout.fillWidth: true
+            Layout.preferredHeight: 84
+            radius: 16
+            color: theme.bg
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: shell.active = "network"
+            }
+
+            ClippingRectangle {
+                anchors.fill: parent
+                radius: hero.radius
+                color: "transparent"
+                visible: root.wallpaperPath !== ""
+
+                Image {
+                    id: heroImage
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    width: parent.width * 0.64
+                    source: root.wallpaperPath ? ("file://" + root.wallpaperPath) : ""
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: true
+                    sourceSize.width: 640
+                    sourceSize.height: 260
+                }
+
+                Rectangle {
+                    anchors.fill: heroImage
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop {
+                            position: 0.0
+                            color: theme.bg
+                        }
+                        GradientStop {
+                            position: 0.18
+                            color: theme.withAlpha(theme.bg, 0.65)
+                        }
+                        GradientStop {
+                            position: 0.55
+                            color: theme.withAlpha(theme.bg, 0.0)
+                        }
+                        GradientStop {
+                            position: 0.82
+                            color: theme.withAlpha(theme.bg, 0.0)
+                        }
+                        GradientStop {
+                            position: 1.0
+                            color: theme.withAlpha(theme.bg, 0.55)
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 14
+
+                Rectangle {
+                    width: 34
+                    height: 34
+                    radius: 17
+                    color: root.wifiOn ? theme.withAlpha(theme.accent, 0.18) : theme.withAlpha(theme.fg, 0.06)
+
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: 200
+                        }
+                    }
+
+                    Text {
+                        text: "\uf1eb"
+                        font.family: "Font Awesome 7 Free Solid"
+                        font.pixelSize: 14
+                        anchors.centerIn: parent
+                        color: root.wifiOn ? theme.accent : theme.withAlpha(theme.fg, 0.7)
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.toggleWifi()
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: hero.width * 0.55
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 1
+
+                    Text {
+                        text: "Wi-Fi"
+                        font.family: "SF Mono"
+                        font.pixelSize: 10
+                        font.letterSpacing: -0.2
+                        color: theme.withAlpha(theme.fg, 0.5)
+                    }
+
+                    Text {
+                        text: root.netLabel
+                        font.family: "SF Mono"
+                        font.pixelSize: 15
+                        font.weight: 700
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                        color: theme.fg
+                    }
+
+                    Text {
+                        text: !root.wifiOn ? "Off" : (root.netConnected ? "Connected" : "Not connected")
+                        font.family: "SF Mono"
+                        font.pixelSize: 10
+                        color: root.wifiOn ? theme.withAlpha(theme.accent, 0.9) : theme.withAlpha(theme.fg, 0.45)
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                Text {
+                    text: "\uf054"
+                    font.family: "Font Awesome 7 Free Solid"
+                    font.pixelSize: 11
+                    color: theme.withAlpha(theme.fg, 0.5)
+                }
+            }
+        }
+
+        // * Quick toggles
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 68
             spacing: root.gap
-            width: parent.width
-            anchors.topMargin: 12
-            anchors.top: rowA.bottom
 
             ControlTile {
-                id: bt
-                on: false
+                Layout.fillWidth: true
+                Layout.preferredHeight: 68
                 icon: "\uf294"
-                subtitle: "Off"
                 title: "Bluetooth"
-                height: parent.height
-                width: root.spanWidth(1)
-
-                iconToggle: () => bt.on = !bt.on
+                subtitle: root.btOn ? "On" : "Off"
+                on: root.btOn
+                onClicked: root.btOn = !root.btOn
             }
 
             ControlTile {
-                id: peace
-                on: true
+                Layout.fillWidth: true
+                Layout.preferredHeight: 68
                 icon: "\uf7b6"
                 title: "Peace"
-                subtitle: "On"
-                height: parent.height
-                width: root.spanWidth(1)
-
-                iconToggle: () => peace.on = !peace.on
+                subtitle: root.peaceOn ? "On" : "Off"
+                on: root.peaceOn
+                onClicked: root.peaceOn = !root.peaceOn
             }
 
             ControlTile {
-                id: nightLight
-                on: true
+                Layout.fillWidth: true
+                Layout.preferredHeight: 68
                 icon: "\uf186"
-                subtitle: "On"
                 title: "Night Light"
-                height: parent.height
-                width: root.spanWidth(1)
-
-                iconToggle: () => nightLight.on = !nightLight.on
+                subtitle: root.nightLightOn ? "On" : "Off"
+                on: root.nightLightOn
+                onClicked: root.nightLightOn = !root.nightLightOn
             }
         }
 
         // * Volume
         LevelSlider {
-            id: volume
-            width: parent.width
-            anchors.topMargin: 12
-            anchors.top: rowB.bottom
+            Layout.fillWidth: true
+            Layout.preferredHeight: 52
+            label: "Volume"
+            icon: root.volMuted ? "\uf6a9" : (root.shownVolume < 50 ? "\uf027" : "\uf028")
             level: root.shownVolume / 100
             onLevelChangedByUser: value => root.setVolume(value * 100)
-            icon: root.volMuted ? "\uf6a9" : (root.shownVolume < 50 ? "\uf027" : "\uf028")
         }
 
         // * Brightness
         LevelSlider {
-            id: brightness
-            width: parent.width
-            anchors.topMargin: 12
-            anchors.top: volume.bottom
+            Layout.fillWidth: true
+            Layout.preferredHeight: 52
+            label: "Brightness"
+            icon: "\uf185"
             level: root.shownBrightness / 100
-            icon: root.shownBrightness < 35 ? "\uf185" : "\uf185"
             onLevelChangedByUser: value => root.setBrightness(value * 100)
         }
     }
