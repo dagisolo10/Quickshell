@@ -36,6 +36,60 @@ Item {
     readonly property bool netConnected: netName !== "" && netName !== "Disconnected"
     readonly property string netLabel: !wifiOn ? "Off" : (netConnected ? netName : "Not connected")
 
+    // * Volume
+    property int queriedVolume: 0
+    property int pendingVolume: -1
+    property int optimisticVolume: -1
+    property bool queriedMuted: false
+    property bool applyingVolume: false
+
+    readonly property int volPct: Math.max(0, Math.min(100, queriedVolume))
+    readonly property bool volMuted: queriedMuted
+    readonly property int shownVolume: optimisticVolume >= 0 ? optimisticVolume : volPct
+
+    onActiveChanged: {
+        if (active) {
+            refreshVolume();
+        }
+    }
+
+    onVolPctChanged: {
+        if (optimisticVolume >= 0 && Math.abs(volPct - optimisticVolume) <= 1)
+            optimisticVolume = -1;
+    }
+
+    function refreshVolume() {
+        if (!volQueryProc.running) {
+            volQueryProc.command = ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"];
+            volQueryProc.running = true;
+        }
+    }
+
+    function toggleMute() {
+        muteProc.command = ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"];
+        muteProc.running = true;
+    }
+
+    function setVolume(percent) {
+        const value = Math.max(0, Math.min(100, Math.round(percent)));
+        optimisticVolume = value;
+        pendingVolume = value;
+        volSettleTimer.restart();
+        flushVolume();
+    }
+
+    function flushVolume() {
+        if (pendingVolume < 0 || applyingVolume) {
+            return;
+        }
+        const value = pendingVolume;
+        pendingVolume = -1;
+        applyingVolume = true;
+        // Dragging the slider is also an explicit "make sound" gesture.
+        volSetProc.command = ["sh", "-c", "wpctl set-volume @DEFAULT_AUDIO_SINK@ " + value + "% && wpctl set-mute @DEFAULT_AUDIO_SINK@ 0"];
+        volSetProc.running = true;
+    }
+
     function spanWidth(span) {
         return span <= 0 ? 0 : (unitWidth * span) + (gap * (span - 1));
     }
@@ -46,9 +100,74 @@ Item {
         wifiPollTimer.restart();
     }
 
+    // Event-driven PipeWire/Pulse audio watcher (zero polling)
+    Process {
+        id: audioWatchProc
+        running: true
+        command: ["pactl", "subscribe"]
+
+        stdout: SplitParser {
+            onRead: line => {
+                if (/Event 'change' on sink\b/i.test(line) && !root.applyingVolume && root.optimisticVolume < 0) {
+                    root.refreshVolume();
+                }
+            }
+        }
+
+        onExited: restartTimer.start()
+    }
+
+    Timer {
+        id: restartTimer
+        repeat: false
+        interval: 1500
+        onTriggered: audioWatchProc.running = true
+    }
+
+    Process {
+        id: volQueryProc
+        running: false
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const out = this.text.trim();
+                const match = out.match(/Volume:\s*([0-9]*\.?[0-9]+)/i);
+                if (match) {
+                    const raw = parseFloat(match[1]);
+                    const pct = raw <= 1.5 ? Math.round(raw * 100) : Math.round(raw);
+                    root.queriedVolume = Math.max(0, Math.min(100, pct));
+                }
+                root.queriedMuted = /\[MUTED\]/i.test(out);
+            }
+        }
+    }
+
     Process {
         id: wifiToggleProc
         running: false
+    }
+
+    Process {
+        id: volSetProc
+        running: false
+
+        onExited: {
+            root.applyingVolume = false;
+            root.refreshVolume();
+            root.flushVolume();
+        }
+    }
+
+    Process {
+        id: muteProc
+        running: false
+        onExited: root.refreshVolume()
+    }
+
+    Timer {
+        id: volSettleTimer
+        interval: 900
+        onTriggered: root.optimisticVolume = -1
     }
 
     Timer {
@@ -178,18 +297,19 @@ Item {
                 height: parent.height
                 width: root.spanWidth(1)
 
-                iconToggle: () => Qt.on = !Qt.on
+                iconToggle: () => nightLight.on = !nightLight.on
             }
         }
 
         // * Volume
         LevelSlider {
             id: volume
-            level: 0.36
-            icon: "\uf028"
             width: parent.width
             anchors.topMargin: 12
             anchors.top: rowB.bottom
+            level: root.shownVolume / 100
+            onLevelChangedByUser: value => root.setVolume(value * 100)
+            icon: root.volMuted ? "\uf6a9" : (root.shownVolume < 50 ? "\uf027" : "\uf028")
         }
 
         // * Brightness

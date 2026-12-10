@@ -9,6 +9,7 @@ CoverImage 1.0 CoverImage.qml
 ControlTile 1.0 ControlTile.qml
 WifiSignals 1.0 WifiSignals.qml
 LevelSlider 1.0 LevelSlider.qml
+PowerSettings 1.0 PowerSettings.qml
 EqualizerBars 1.0 EqualizerBars.qml
 ControlCenter 1.0 ControlCenter.qml
 ThemeSwitcher 1.0 ThemeSwitcher.qml
