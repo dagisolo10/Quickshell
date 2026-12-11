@@ -1,3 +1,25 @@
 {
-    "cSpell.words": ["bluetoothctl", "brightnessctl", "expanduser", "farsight", "flickable", "isdir", "isfile", "Layershell", "listdir", "Mpris", "nmcli", "pactl", "powerprofilesctl", "rescan", "splitext", "toplevels", "webp", "wpctl"]
+    "cSpell.words": [
+        "bluetoothctl",
+        "brightnessctl",
+        "expanduser",
+        "farsight",
+        "flickable",
+        "hyprsunset",
+        "inotifywait",
+        "isdir",
+        "isfile",
+        "Layershell",
+        "listdir",
+        "Mpris",
+        "nmcli",
+        "pactl",
+        "powerprofilesctl",
+        "readlink",
+        "rescan",
+        "splitext",
+        "toplevels",
+        "webp",
+        "wpctl"
+    ]
 }

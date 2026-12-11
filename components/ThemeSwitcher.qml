@@ -540,43 +540,35 @@ PY`];
                             id: wpThumb
                             cache: true
                             asynchronous: true
+                            width: parent.width
                             sourceSize.width: 480
                             sourceSize.height: 220
                             anchors.top: parent.top
-                            width: parent.width * 0.62
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
                             fillMode: Image.PreserveAspectCrop
                             source: rowItem.previewPath ? ("file://" + rowItem.previewPath) : ""
                         }
 
-                        // Fade the picture into the card on the left and out again
-                        // on the right so it never ends on a hard edge. The clear
-                        // stops use the row colour at zero alpha so the gradient
-                        // blends hue instead of fading through black.
                         Rectangle {
                             anchors.fill: wpThumb
                             gradient: Gradient {
                                 orientation: Gradient.Horizontal
                                 GradientStop {
-                                    position: 0.0
-                                    color: rowItem.rowBg
+                                    position: 0
+                                    color: theme.bg
                                 }
                                 GradientStop {
-                                    position: 0.20
-                                    color: theme.withAlpha(rowItem.rowBg, 0.65)
+                                    position: 0.4
+                                    color: theme.withAlpha(theme.bg, 0.8)
                                 }
                                 GradientStop {
-                                    position: 0.60
-                                    color: theme.withAlpha(rowItem.rowBg, 0.0)
-                                }
-                                GradientStop {
-                                    position: 0.82
-                                    color: theme.withAlpha(rowItem.rowBg, 0.0)
+                                    position: 0.6
+                                    color: theme.withAlpha(theme.bg, 0.0)
                                 }
                                 GradientStop {
                                     position: 1.0
-                                    color: theme.withAlpha(rowItem.rowBg, 0.55)
+                                    color: theme.withAlpha(theme.bg, 0.55)
                                 }
                             }
                         }
@@ -584,10 +576,10 @@ PY`];
 
                     // Row contents
                     RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: rowItem.selected ? 16 : 14
-                        anchors.rightMargin: 14
                         spacing: 12
+                        anchors.fill: parent
+                        anchors.rightMargin: 14
+                        anchors.leftMargin: rowItem.selected ? 16 : 14
 
                         // Name & (when selected) color swatches underneath
                         ColumnLayout {
@@ -602,18 +594,18 @@ PY`];
                                     width: 5
                                     height: 5
                                     radius: 3
-                                    visible: rowItem.isCurrentTheme
                                     color: rowItem.rowAccent
+                                    visible: rowItem.isCurrentTheme
                                 }
 
                                 Text {
-                                    text: root.mode === "themes" ? (modelData.name || modelData.id) : (modelData.name || "")
-                                    color: rowItem.selected ? rowItem.rowFg : theme.withAlpha(theme.fg, 0.85)
                                     font.family: "SF Mono"
-                                    font.pixelSize: rowItem.selected ? 15 : 12
-                                    font.weight: rowItem.selected ? 700 : 500
                                     elide: Text.ElideRight
                                     Layout.fillWidth: true
+                                    font.weight: rowItem.selected ? 700 : 500
+                                    font.pixelSize: rowItem.selected ? 15 : 12
+                                    color: rowItem.selected ? rowItem.rowFg : theme.withAlpha(theme.fg, 0.85)
+                                    text: root.mode === "themes" ? (modelData.name || modelData.id) : (modelData.name || "")
                                 }
                             }
 

@@ -2,16 +2,21 @@ import QtQuick
 
 Rectangle {
     id: btn
+    property int size: 11
     property string glyph: ""
+    property int padding: 16
     property color fg: "white"
     property bool spinning: false
+    property int cornerRadius: height / 2
+    property color bg: theme.withAlpha(btn.fg, 0.125)
+
     signal clicked
 
-    width: 24
-    height: 24
-    radius: 12
+    radius: btn.cornerRadius
+    width: btn.size + btn.padding
+    height: btn.size + btn.padding
     scale: btnMouse.pressed ? 0.88 : 1
-    color: Qt.alpha(fg, btnMouse.pressed ? 0.2 : btnMouse.containsMouse ? 0.15 : 0.125)
+    color: btnMouse.pressed ? theme.withAlpha(btn.fg, 0.2) : btnMouse.containsMouse ? theme.withAlpha(btn.fg, 0.25) : btn.bg
 
     Behavior on color {
         ColorAnimation {
@@ -30,7 +35,7 @@ Rectangle {
         id: btnGlyph
         color: btn.fg
         text: btn.glyph
-        font.pixelSize: 11
+        font.pixelSize: btn.size
         anchors.centerIn: parent
         font.family: "Font Awesome 7 Free Solid"
     }

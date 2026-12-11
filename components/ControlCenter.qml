@@ -1,7 +1,9 @@
 import QtQuick
-import QtQuick.Layouts
+import Quickshell
 import Quickshell.Io
+import QtQuick.Layouts
 import Quickshell.Widgets
+import Quickshell.Bluetooth
 
 Item {
     id: root
@@ -39,10 +41,47 @@ Item {
     readonly property bool netConnected: netName !== "" && netName !== "Disconnected"
     readonly property string netLabel: !wifiOn ? "Off" : (netConnected ? netName : "Not connected")
 
-    // * Local toggle state (same behaviour as before, not yet wired to system)
-    property bool btOn: false
-    property bool peaceOn: true
-    property bool nightLightOn: true
+    // * Reactive system toggle state
+    readonly property var btAdapter: Bluetooth.defaultAdapter
+    readonly property bool btOn: btAdapter !== null && btAdapter.enabled
+    property bool dndOn: false
+    property bool nightLightOn: false
+
+    function btDeviceLabel(device) {
+        const label = String((device && (device.deviceName || device.name)) || "").trim();
+        if (label === "" || /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(label))
+            return "";
+        return label;
+    }
+
+    readonly property var btConnectedNames: {
+        const devices = Bluetooth.devices ? Bluetooth.devices.values : [];
+        const names = [];
+        for (let i = 0; i < devices.length; i++) {
+            const device = devices[i];
+            if (device && device.connected) {
+                const label = root.btDeviceLabel(device);
+                if (label !== "")
+                    names.push(label);
+            }
+        }
+        names.sort((a, b) => a.localeCompare(b));
+        return names;
+    }
+
+    readonly property string btLabel: {
+        if (!root.btOn) {
+            return "Off";
+        }
+        const names = root.btConnectedNames;
+        if (names.length === 0) {
+            return "On";
+        }
+        if (names.length === 1) {
+            return names[0];
+        }
+        return names[0] + " +" + (names.length - 1);
+    }
 
     // * Current wallpaper for the banner blend
     property string wallpaperPath: ""
@@ -66,16 +105,6 @@ Item {
 
     readonly property int brightPct: Math.max(0, Math.min(100, queriedBrightness))
     readonly property int shownBrightness: optimisticBrightness >= 0 ? optimisticBrightness : brightPct
-
-    // * Battery status shown in the header
-    readonly property string batteryLabel: {
-        const lines = (bat.value || "").trim().split("\n");
-        const status = (lines[0] || "").trim();
-        const capacity = (lines[1] || "").trim();
-        if (!capacity)
-            return "";
-        return capacity + "%" + (status === "Charging" ? " ↑" : "");
-    }
 
     onActiveChanged: {
         if (active) {
@@ -157,6 +186,35 @@ Item {
         wifiToggleProc.command = ["nmcli", "radio", "wifi", root.wifiOn ? "off" : "on"];
         wifiToggleProc.running = true;
         wifiPollTimer.restart();
+    }
+
+    function toggleBt() {
+        Quickshell.execDetached(["omarchy-bluetooth-power", root.btOn ? "off" : "on"]);
+    }
+
+    function syncDnd() {
+        try {
+            const data = JSON.parse(quietFile.text());
+            root.dndOn = data.dnd === true;
+        } catch (e) {
+            root.dndOn = false;
+        }
+    }
+
+    function toggleDnd() {
+        root.dndOn = !root.dndOn;
+        dndSettleTimer.restart();
+        Quickshell.execDetached(["omarchy-toggle-notification-silencing"]);
+    }
+
+    function syncNightLight() {
+        if (!nightLightStatusProc.running)
+            nightLightStatusProc.running = true;
+    }
+
+    function toggleNightLight() {
+        root.nightLightOn = !root.nightLightOn;
+        Quickshell.execDetached(["omarchy-toggle-nightlight"]);
     }
 
     Process {
@@ -244,10 +302,79 @@ Item {
         running: false
     }
 
+    // * Notification silencing lives in a small state file that the Omarchy
+    //   shell keeps current, so watching it mirrors every toggle (keybinding,
+    //   menu, this panel) without polling.
+    FileView {
+        id: quietFile
+        watchChanges: true
+        onLoaded: root.syncDnd()
+        onTextChanged: root.syncDnd()
+        onLoadFailed: root.dndOn = false
+        path: Quickshell.env("HOME") + "/.local/state/omarchy/notifications/quiet.json"
+        onFileChanged: {
+            reload();
+            root.syncDnd();
+        }
+    }
+
+    // * hyprsunset exposes no change notification, so watch the nightlight
+    //   toggle being executed and probe the temperature once it has finished.
+    //   This keeps the tile in sync with the keybinding and menu as well.
+    Process {
+        id: nightLightWatchProc
+        running: true
+        command: ["sh", "-c", "exec inotifywait -q -m -e open --format '%f' \"$(command -v omarchy-toggle-nightlight)\""]
+        stdout: SplitParser {
+            onRead: {
+                nightLightSettleA.restart();
+                nightLightSettleB.restart();
+            }
+        }
+
+        onExited: nightLightRestartTimer.start()
+    }
+
+    Timer {
+        id: nightLightRestartTimer
+        interval: 2000
+        onTriggered: nightLightWatchProc.running = true
+    }
+
+    Timer {
+        id: nightLightSettleA
+        interval: 700
+        onTriggered: root.syncNightLight()
+    }
+
+    Timer {
+        id: nightLightSettleB
+        interval: 2200
+        onTriggered: root.syncNightLight()
+    }
+
+    Timer {
+        id: dndSettleTimer
+        interval: 1200
+        onTriggered: root.syncDnd()
+    }
+
+    Process {
+        id: nightLightStatusProc
+        running: false
+        command: ["hyprctl", "hyprsunset", "temperature"]
+        Component.onCompleted: nightLightStatusProc.running = true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const temp = parseInt(this.text.trim(), 10);
+                root.nightLightOn = !isNaN(temp) && temp < 6000;
+            }
+        }
+    }
+
     Process {
         id: volSetProc
         running: false
-
         onExited: {
             root.applyingVolume = false;
             root.refreshVolume();
@@ -264,7 +391,6 @@ Item {
     Process {
         id: brightSetProc
         running: false
-
         onExited: {
             root.applyingBrightness = false;
             root.refreshBrightness();
@@ -276,7 +402,6 @@ Item {
         id: wpPathProc
         running: false
         command: ["sh", "-c", "readlink -f ~/.local/state/omarchy/current/background 2>/dev/null"]
-
         stdout: StdioCollector {
             onStreamFinished: root.wallpaperPath = this.text.trim()
         }
@@ -325,90 +450,53 @@ Item {
             Layout.preferredHeight: 24
             spacing: 10
 
-            Rectangle {
-                width: 24
-                height: 24
-                radius: 12
-                color: backHover.hovered ? theme.withAlpha(theme.fg, 0.1) : theme.withAlpha(theme.fg, 0.05)
-
-                Behavior on color {
-                    ColorAnimation {
-                        duration: 140
-                    }
-                }
-
-                Text {
-                    text: "\uf060"
-                    font.family: "Font Awesome 7 Free Solid"
-                    font.pixelSize: 11
-                    anchors.centerIn: parent
-                    color: theme.withAlpha(theme.fg, 0.8)
-                }
-
-                HoverHandler {
-                    id: backHover
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.dismissed()
-                }
+            IconButton {
+                size: 11
+                glyph: "\uf060"
+                onClicked: root.dismissed()
+                fg: theme.withAlpha(theme.fg, 0.8)
             }
 
             Text {
-                text: "Control Center"
-                font.family: "SF Mono"
-                font.pixelSize: 15
-                font.weight: 700
                 color: theme.fg
-            }
-
-            Item {
-                Layout.fillWidth: true
-            }
-
-            Text {
-                text: root.batteryLabel
-                font.family: "SF Mono"
-                font.pixelSize: 10
-                font.weight: 600
-                color: theme.withAlpha(theme.fg, 0.4)
+                font.weight: 700
+                font.pixelSize: 14
+                text: "Control Center"
+                font.letterSpacing: 0.2
+                font.family: "Font Awesome"
             }
         }
 
         // * Wi-Fi hero card with the current wallpaper blending in
         Rectangle {
             id: hero
+            radius: 16
+            color: theme.bgAlt
             Layout.fillWidth: true
             Layout.preferredHeight: 84
-            radius: 16
-            color: theme.bg
 
             MouseArea {
                 anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: shell.active = "network"
             }
 
             ClippingRectangle {
-                anchors.fill: parent
                 radius: hero.radius
                 color: "transparent"
+                anchors.fill: parent
                 visible: root.wallpaperPath !== ""
 
                 Image {
                     id: heroImage
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.right: parent.right
-                    width: parent.width * 0.64
-                    source: root.wallpaperPath ? ("file://" + root.wallpaperPath) : ""
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
                     cache: true
+                    asynchronous: true
+                    width: parent.width * 0.9
                     sourceSize.width: 640
                     sourceSize.height: 260
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    fillMode: Image.PreserveAspectCrop
+                    source: root.wallpaperPath ? ("file://" + root.wallpaperPath) : ""
                 }
 
                 Rectangle {
@@ -416,159 +504,129 @@ Item {
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop {
-                            position: 0.0
-                            color: theme.bg
+                            position: 0
+                            color: theme.bgAlt
                         }
                         GradientStop {
-                            position: 0.18
-                            color: theme.withAlpha(theme.bg, 0.65)
+                            position: 0.45
+                            color: theme.withAlpha(theme.bgAlt, 0.82)
                         }
                         GradientStop {
-                            position: 0.55
-                            color: theme.withAlpha(theme.bg, 0.0)
-                        }
-                        GradientStop {
-                            position: 0.82
-                            color: theme.withAlpha(theme.bg, 0.0)
+                            position: 0.76
+                            color: theme.withAlpha(theme.bgAlt, 0.0)
                         }
                         GradientStop {
                             position: 1.0
-                            color: theme.withAlpha(theme.bg, 0.55)
+                            color: theme.withAlpha(theme.bg, 0.45)
                         }
                     }
                 }
             }
 
             RowLayout {
-                anchors.fill: parent
+                spacing: 0
                 anchors.margins: 16
-                spacing: 14
+                anchors.fill: parent
 
-                Rectangle {
-                    width: 34
-                    height: 34
-                    radius: 17
-                    color: root.wifiOn ? theme.withAlpha(theme.accent, 0.18) : theme.withAlpha(theme.fg, 0.06)
-
-                    Behavior on color {
-                        ColorAnimation {
-                            duration: 200
-                        }
-                    }
-
-                    Text {
-                        text: "\uf1eb"
-                        font.family: "Font Awesome 7 Free Solid"
-                        font.pixelSize: 14
-                        anchors.centerIn: parent
-                        color: root.wifiOn ? theme.accent : theme.withAlpha(theme.fg, 0.7)
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.toggleWifi()
-                    }
+                IconButton {
+                    size: 15
+                    padding: 20
+                    glyph: "\uf1eb"
+                    cornerRadius: 11
+                    onClicked: root.toggleWifi()
+                    bg: root.wifiOn ? theme.accent : theme.fg
+                    fg: root.wifiOn ? theme.bg : theme.withAlpha(theme.fg, 0.75)
                 }
 
                 ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.maximumWidth: hero.width * 0.55
-                    Layout.alignment: Qt.AlignVCenter
                     spacing: 1
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.maximumWidth: hero.width * 0.55
 
                     Text {
                         text: "Wi-Fi"
-                        font.family: "SF Mono"
                         font.pixelSize: 10
+                        font.family: "SF Mono"
                         font.letterSpacing: -0.2
                         color: theme.withAlpha(theme.fg, 0.5)
                     }
 
                     Text {
-                        text: root.netLabel
-                        font.family: "SF Mono"
-                        font.pixelSize: 15
+                        color: theme.fg
                         font.weight: 700
+                        font.pixelSize: 15
+                        text: root.netLabel
                         elide: Text.ElideRight
                         Layout.fillWidth: true
-                        color: theme.fg
+                        font.family: "Font Awesome"
                     }
 
                     Text {
-                        text: !root.wifiOn ? "Off" : (root.netConnected ? "Connected" : "Not connected")
-                        font.family: "SF Mono"
                         font.pixelSize: 10
-                        color: root.wifiOn ? theme.withAlpha(theme.accent, 0.9) : theme.withAlpha(theme.fg, 0.45)
+                        font.family: "SF Mono"
+                        text: !root.wifiOn ? "Off" : (root.netConnected ? "Connected" : "Not connected")
+                        color: root.wifiOn ? theme.accent : theme.withAlpha(theme.fg, 0.45)
                     }
                 }
 
-                Item {
-                    Layout.fillWidth: true
-                }
-
-                Text {
-                    text: "\uf054"
-                    font.family: "Font Awesome 7 Free Solid"
-                    font.pixelSize: 11
-                    color: theme.withAlpha(theme.fg, 0.5)
+                IconButton {
+                    size: 11
+                    fg: theme.fg
+                    glyph: "\uf054"
+                    onClicked: shell.active = "network"
                 }
             }
         }
 
         // * Quick toggles
         RowLayout {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 68
             spacing: root.gap
+            Layout.fillWidth: true
+            // Layout.preferredHeight: 88
 
             ControlTile {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 68
+                on: root.btOn
                 icon: "\uf294"
                 title: "Bluetooth"
-                subtitle: root.btOn ? "On" : "Off"
-                on: root.btOn
-                onClicked: root.btOn = !root.btOn
+                Layout.fillWidth: true
+                subtitle: root.btLabel
+                onClicked: root.toggleBt()
             }
 
             ControlTile {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 68
                 icon: "\uf7b6"
                 title: "Peace"
-                subtitle: root.peaceOn ? "On" : "Off"
-                on: root.peaceOn
-                onClicked: root.peaceOn = !root.peaceOn
+                on: root.dndOn
+                Layout.fillWidth: true
+                onClicked: root.toggleDnd()
+                subtitle: root.dndOn ? "Silenced" : "Off"
             }
 
             ControlTile {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 68
                 icon: "\uf186"
                 title: "Night Light"
-                subtitle: root.nightLightOn ? "On" : "Off"
                 on: root.nightLightOn
-                onClicked: root.nightLightOn = !root.nightLightOn
+                Layout.fillWidth: true
+                onClicked: root.toggleNightLight()
+                subtitle: root.nightLightOn ? "On" : "Off"
             }
         }
 
         // * Volume
         LevelSlider {
+            muted: root.volMuted
             Layout.fillWidth: true
-            Layout.preferredHeight: 52
-            label: "Volume"
-            icon: root.volMuted ? "\uf6a9" : (root.shownVolume < 50 ? "\uf027" : "\uf028")
             level: root.shownVolume / 100
+            onIconClicked: root.toggleMute()
             onLevelChangedByUser: value => root.setVolume(value * 100)
+            icon: root.volMuted ? "\uf6a9" : shownVolume <= 0 ? "\uf026" : shownVolume < 50 ? "\uf027" : "\uf028"
         }
 
         // * Brightness
         LevelSlider {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 52
-            label: "Brightness"
             icon: "\uf185"
+            Layout.fillWidth: true
             level: root.shownBrightness / 100
             onLevelChangedByUser: value => root.setBrightness(value * 100)
         }
