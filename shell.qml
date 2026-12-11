@@ -12,7 +12,7 @@ PanelWindow {
     property int maxExpandedHeight: 640
 
     property int animSpeed: 500
-    property string active: "none" // "none" | "themes" | "controlCenter" | "network | "expanded" | "powerSettings"
+    property string active: "none" // "none" | "themes" | "controlCenter" | "network" | "bluetooth" | "expanded" | "powerSettings"
     property bool dismissAreaEnabled: shell.active !== "none" // ! comment
     readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
 
@@ -131,6 +131,13 @@ PanelWindow {
         }
     }
 
+    IpcHandler {
+        target: "bluetooth"
+        function toggle(): void {
+            shell.active = shell.active === "bluetooth" ? "none" : "bluetooth";
+        }
+    }
+
     Themes {
         id: theme
     }
@@ -181,6 +188,8 @@ PanelWindow {
                 return controlCenter.preferredWidth;
             case "network":
                 return wifiNetworkView.preferredWidth;
+            case "bluetooth":
+                return bluetoothView.preferredWidth;
             case "expanded":
                 return expanded.preferredWidth;
             case "power":
@@ -198,6 +207,8 @@ PanelWindow {
                 return controlCenter.preferredHeight;
             case "network":
                 return wifiNetworkView.preferredHeight;
+            case "bluetooth":
+                return bluetoothView.preferredHeight;
             case "expanded":
                 return expanded.preferredHeight;
             case "power":
@@ -228,6 +239,10 @@ PanelWindow {
 
         Network {
             id: wifiNetworkView
+        }
+
+        BluetoothPanel {
+            id: bluetoothView
         }
 
         Expanded {

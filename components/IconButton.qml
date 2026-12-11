@@ -12,11 +12,23 @@ Rectangle {
 
     signal clicked
 
+    // Blend the button's own colors instead of tinting with `fg` alone, so a
+    // custom bg (accent chip, transparent header button, …) keeps its hue.
+    function mix(a, b, t) {
+        const ca = Qt.color(a);
+        const cb = Qt.color(b);
+        return Qt.rgba(ca.r + (cb.r - ca.r) * t, ca.g + (cb.g - ca.g) * t, ca.b + (cb.b - ca.b) * t, ca.a + (cb.a - ca.a) * t);
+    }
+
+    readonly property bool hasSurface: Qt.color(btn.bg).a > 0.02
+    readonly property color hoverColor: btn.hasSurface ? btn.mix(btn.bg, btn.fg, 0.16) : theme.withAlpha(btn.fg, 0.14)
+    readonly property color pressedColor: btn.hasSurface ? btn.mix(btn.bg, btn.fg, 0.26) : theme.withAlpha(btn.fg, 0.22)
+
     radius: btn.cornerRadius
     width: btn.size + btn.padding
     height: btn.size + btn.padding
     scale: btnMouse.pressed ? 0.88 : 1
-    color: btnMouse.pressed ? theme.withAlpha(btn.fg, 0.2) : btnMouse.containsMouse ? theme.withAlpha(btn.fg, 0.25) : btn.bg
+    color: btnMouse.pressed ? btn.pressedColor : btnMouse.containsMouse ? btn.hoverColor : btn.bg
 
     Behavior on color {
         ColorAnimation {

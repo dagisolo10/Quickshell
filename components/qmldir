@@ -2,6 +2,8 @@ module components
 Clock 1.0 Clock.qml
 Themes 1.0 Themes.qml
 Network 1.0 Network.qml
+AnimatedList 1.0 AnimatedList.qml
+BluetoothPanel 1.0 BluetoothPanel.qml
 Spinner 1.0 Spinner.qml
 Expanded 1.0 Expanded.qml
 IconButton 1.0 IconButton.qml

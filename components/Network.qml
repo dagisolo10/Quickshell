@@ -88,48 +88,9 @@ Item {
     }
 
     // Brings netModel in line with the newest scan using remove / move / insert
-    // (never a full reset), which is what lets the ListView animate the changes.
+    // (never a full reset), which is what lets AnimatedList animate the changes.
     function syncModel() {
-        const rows = buildRows(root.parsedNetworks);
-        const wanted = {};
-        for (const r of rows)
-            wanted[r.key] = true;
-
-        // 1. things that disappeared
-        for (let i = netModel.count - 1; i >= 0; i--) {
-            if (!wanted[netModel.get(i).key])
-                netModel.remove(i);
-        }
-
-        // 2. walk the target order: keep, move into place, or insert
-        for (let i = 0; i < rows.length; i++) {
-            const r = rows[i];
-            if (i < netModel.count && netModel.get(i).key === r.key) {
-                updateRow(i, r);
-                continue;
-            }
-            let from = -1;
-            for (let k = i + 1; k < netModel.count; k++) {
-                if (netModel.get(k).key === r.key) {
-                    from = k;
-                    break;
-                }
-            }
-            if (from >= 0) {
-                netModel.move(from, i, 1);
-                updateRow(i, r);
-            } else {
-                netModel.insert(i, r);
-            }
-        }
-    }
-
-    function updateRow(i, r) {
-        const cur = netModel.get(i);
-        for (const k in r) {
-            if (cur[k] !== r[k])
-                netModel.setProperty(i, k, r[k]);
-        }
+        availableWifiList.sync(buildRows(root.parsedNetworks));
     }
 
     Behavior on opacity {
@@ -392,65 +353,10 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            ListView {
+            AnimatedList {
                 id: availableWifiList
                 anchors.fill: parent
                 model: netModel
-
-                clip: true
-                spacing: 6
-                boundsBehavior: Flickable.StopAtBounds
-
-                // Rows slide in, slide out, and the rest shift to fill the gap
-                add: Transition {
-                    ParallelAnimation {
-                        NumberAnimation {
-                            property: "opacity"
-                            from: 0
-                            to: 1
-                            duration: 220
-                        }
-                        NumberAnimation {
-                            property: "x"
-                            from: 30
-                            to: 0
-                            duration: 280
-                            easing.type: Easing.OutCubic
-                        }
-                    }
-                }
-
-                remove: Transition {
-                    ParallelAnimation {
-                        NumberAnimation {
-                            property: "opacity"
-                            to: 0
-                            duration: 180
-                        }
-                        NumberAnimation {
-                            property: "x"
-                            to: -30
-                            duration: 220
-                            easing.type: Easing.InCubic
-                        }
-                    }
-                }
-
-                displaced: Transition {
-                    NumberAnimation {
-                        properties: "x,y"
-                        duration: 280
-                        easing.type: Easing.OutCubic
-                    }
-                }
-
-                move: Transition {
-                    NumberAnimation {
-                        properties: "x,y"
-                        duration: 280
-                        easing.type: Easing.OutCubic
-                    }
-                }
 
                 delegate: Item {
                     id: wrapper
@@ -460,11 +366,11 @@ Item {
                     // Group header: separator line (except for the first group) + label
                     Column {
                         id: headerBox
-                        visible: model.kind === "header"
-                        width: parent.width
                         spacing: 6
-                        topPadding: index === 0 ? 2 : 8
                         bottomPadding: 2
+                        width: parent.width
+                        topPadding: index === 0 ? 2 : 8
+                        visible: model.kind === "header"
 
                         Rectangle {
                             height: 1
@@ -475,9 +381,8 @@ Item {
 
                         Text {
                             text: model.label
-                            font.weight: 700
+                            font.weight: 500
                             font.pixelSize: 10
-                            font.letterSpacing: 0.5
                             color: theme.withAlpha(theme.fg, 0.55)
                         }
                     }

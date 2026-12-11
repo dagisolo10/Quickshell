@@ -7,8 +7,10 @@ Rectangle {
     property string title
     property string subtitle
     property bool on: false
+    property bool openable: false
 
     signal clicked
+    signal openClicked
 
     function mix(a, b, t) {
         const ca = Qt.color(a);
@@ -24,7 +26,7 @@ Rectangle {
     border.width: 1
     implicitWidth: 150
     implicitHeight: 94
-    scale: tileMouse.pressed ? 0.97 : 1
+    scale: bodyMouse.pressed ? 0.97 : 1
     color: tile.on ? surfaceActive : (hover.hovered ? surfaceHover : surface)
     border.color: tile.on ? theme.withAlpha(theme.accent, 0.42) : theme.withAlpha(theme.fg, 0.08)
 
@@ -69,19 +71,19 @@ Rectangle {
     }
 
     Item {
-        anchors.fill: parent
+        z: 1
         anchors.margins: 14
+        anchors.fill: parent
 
         IconButton {
             size: 13
             cornerRadius: 10
             glyph: tile.icon
-            onClicked: root.dismissed()
+            onClicked: tile.clicked()
             bg: tile.on ? theme.accent : theme.withAlpha(theme.fg, 0.07)
             fg: tile.on ? theme.bg : theme.withAlpha(theme.fg, 0.8)
         }
 
-        // Status dot
         Rectangle {
             width: 6
             height: 6
@@ -131,9 +133,9 @@ Rectangle {
     }
 
     MouseArea {
-        id: tileMouse
+        id: bodyMouse
         anchors.fill: parent
-        onClicked: tile.clicked()
         cursorShape: Qt.PointingHandCursor
+        onClicked: tile.openable ? tile.openClicked() : tile.clicked()
     }
 }

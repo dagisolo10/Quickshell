@@ -477,6 +477,8 @@ Item {
 
             MouseArea {
                 anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: shell.active = "network"
             }
 
             ClippingRectangle {
@@ -565,16 +567,9 @@ Item {
                     Text {
                         font.pixelSize: 10
                         font.family: "SF Mono"
-                        text: !root.wifiOn ? "Off" : (root.netConnected ? "Connected" : "Not connected")
                         color: root.wifiOn ? theme.accent : theme.withAlpha(theme.fg, 0.45)
+                        text: !root.wifiOn ? "Off" : (root.netConnected ? "Connected" : "Not connected")
                     }
-                }
-
-                IconButton {
-                    size: 11
-                    fg: theme.fg
-                    glyph: "\uf054"
-                    onClicked: shell.active = "network"
                 }
             }
         }
@@ -588,10 +583,12 @@ Item {
             ControlTile {
                 on: root.btOn
                 icon: "\uf294"
+                openable: true
                 title: "Bluetooth"
                 Layout.fillWidth: true
                 subtitle: root.btLabel
                 onClicked: root.toggleBt()
+                onOpenClicked: shell.active = "bluetooth"
             }
 
             ControlTile {

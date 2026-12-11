@@ -120,7 +120,7 @@ Item {
             }
 
             ColumnLayout {
-                spacing: 2
+                spacing: 6
                 Layout.fillWidth: true
                 Layout.maximumWidth: expandedView.maximumWidth
 
@@ -185,9 +185,9 @@ Item {
                     id: trackArtist
                     font.weight: 600
                     font.pixelSize: 10
-                    font.family: "SF Mono"
                     Layout.fillWidth: true
                     elide: Text.ElideRight
+                    font.family: "Font Awesome"
                     color: theme.withAlpha(theme.fg, 0.5)
                     text: shell.player ? (shell.player.trackArtist || "Unknown artist") : "Play something and it will show up here"
                 }
@@ -224,8 +224,8 @@ Item {
         // * Right Status Pill
         Rectangle {
             radius: 12
-            color: theme.bg
-            width: settingsRow.implicitWidth + 30
+            color: theme.bgAlt
+            width: settingsRow.implicitWidth + 24
             height: settingsRow.implicitHeight + 12
 
             RowLayout {
@@ -245,6 +245,21 @@ Item {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: shell.active = "network"
+                    }
+                }
+
+                Text {
+                    id: bt
+                    text: "\uf294"
+                    font.weight: 600
+                    font.pixelSize: 13
+                    font.family: "Font Awesome"
+                    color: bluetoothView.devices.some(device => device.connected) ? theme.good : theme.fg
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: shell.active = "bluetooth"
                     }
                 }
 

@@ -45,6 +45,28 @@ Rectangle {
         }
     }
 
+    // Lift the pill slightly while dragging. A transform (not height) keeps
+    // the layout and the panel's own height completely still.
+    transform: Scale {
+        origin.x: bar.width / 2
+        origin.y: bar.height / 2
+        xScale: bar.dragging ? 1.015 : 1
+        yScale: bar.dragging ? 1.12 : 1
+
+        Behavior on xScale {
+            NumberAnimation {
+                duration: 160
+                easing.type: Easing.OutCubic
+            }
+        }
+        Behavior on yScale {
+            NumberAnimation {
+                duration: 160
+                easing.type: Easing.OutCubic
+            }
+        }
+    }
+
     // ── Layer 1: icon + value in "on the empty track" colors ──
     Text {
         text: bar.icon
