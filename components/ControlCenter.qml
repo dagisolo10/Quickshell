@@ -627,5 +627,8 @@ Item {
             level: root.shownBrightness / 100
             onLevelChangedByUser: value => root.setBrightness(value * 100)
         }
+
+        // * iOS Notifications
+        Notifications {}
     }
 }
