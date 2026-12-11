@@ -7,6 +7,7 @@ Expanded 1.0 Expanded.qml
 IconButton 1.0 IconButton.qml
 CoverImage 1.0 CoverImage.qml
 ControlTile 1.0 ControlTile.qml
+AppLauncher 1.0 AppLauncher.qml
 WifiSignals 1.0 WifiSignals.qml
 LevelSlider 1.0 LevelSlider.qml
 PowerButtons 1.0 PowerButtons.qml

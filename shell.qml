@@ -12,7 +12,7 @@ PanelWindow {
     property int maxExpandedHeight: 640
 
     property int animSpeed: 500
-    property string active: "none" // "none" | "themes" | "controlCenter" | "network" | "bluetooth" | "expanded" | "powerSettings" | "powerButtons"
+    property string active: "none" // "none" | "themes" | "controlCenter" | "network" | "bluetooth" | "expanded" | "powerSettings" | "powerButtons" | "appLauncher"
     property bool dismissAreaEnabled: shell.active !== "none" // ! comment
     readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
 
@@ -145,6 +145,13 @@ PanelWindow {
         }
     }
 
+    IpcHandler {
+        target: "appLauncher"
+        function toggle(): void {
+            shell.active = shell.active === "appLauncher" ? "none" : "appLauncher";
+        }
+    }
+
     Themes {
         id: theme
     }
@@ -203,6 +210,8 @@ PanelWindow {
                 return powerSettings.preferredWidth;
             case "powerButtons":
                 return powerButtons.preferredWidth;
+            case "appLauncher":
+                return appLauncher.preferredWidth;
             default:
                 return clockItem.implicitWidth;
             }
@@ -224,6 +233,8 @@ PanelWindow {
                 return powerSettings.preferredHeight;
             case "powerButtons":
                 return powerButtons.preferredHeight;
+            case "appLauncher":
+                return appLauncher.preferredHeight;
             default:
                 return clockItem.implicitHeight;
             }
@@ -266,6 +277,10 @@ PanelWindow {
 
         PowerButtons {
             id: powerButtons
+        }
+
+        AppLauncher {
+            id: appLauncher
         }
 
         Poller {
