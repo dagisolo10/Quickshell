@@ -658,8 +658,10 @@ PY`];
                     }
 
                     MouseArea {
+                        // hoverEnabled: true
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
+                        // onPositionChanged: root.selectedIndex = index
                         onClicked: {
                             root.selectedIndex = index;
                             root.activateCurrent();

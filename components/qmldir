@@ -9,6 +9,7 @@ CoverImage 1.0 CoverImage.qml
 ControlTile 1.0 ControlTile.qml
 WifiSignals 1.0 WifiSignals.qml
 LevelSlider 1.0 LevelSlider.qml
+PowerButtons 1.0 PowerButtons.qml
 AnimatedList 1.0 AnimatedList.qml
 Notifications 1.0 Notifications.qml
 PowerSettings 1.0 PowerSettings.qml
