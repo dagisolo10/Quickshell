@@ -1,8 +1,8 @@
 import QtQuick
 import Quickshell
+import "components"
 import Quickshell.Io
 import Quickshell.Wayland
-import "components"
 import Quickshell.Services.Mpris
 
 PanelWindow {
@@ -164,6 +164,8 @@ PanelWindow {
 
     margins {
         top: 6
+        left: 18
+        right: 18
     }
 
     WlrLayershell.keyboardFocus: shell.dismissAreaEnabled ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
@@ -188,11 +190,36 @@ PanelWindow {
     exclusiveZone: shell.shellHeight
     implicitHeight: shell.maxExpandedHeight
 
+    Item {
+        id: topBar
+        anchors.top: parent.top
+        height: shell.shellHeight
+        anchors.left: parent.left
+        anchors.right: parent.right
+    }
+
+    Rectangle {
+        id: wsPill
+        height: 24
+        parent: topBar
+        radius: width / 2
+        color: theme.bgAlt
+        anchors.left: parent.left
+        width: ws.implicitWidth + 24
+        anchors.verticalCenter: parent.verticalCenter
+
+        Workspaces {
+            id: ws
+            anchors.centerIn: parent
+        }
+    }
+
     Rectangle {
         id: pill
 
         clip: true
         color: "#040e0d"
+        anchors.horizontalCenter: parent.horizontalCenter
 
         function targetWidth() {
             switch (shell.active) {
@@ -243,9 +270,6 @@ PanelWindow {
         radius: 24
         implicitWidth: targetWidth()
         implicitHeight: targetHeight()
-
-        anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
 
         Clock {
             id: clockItem
@@ -344,6 +368,40 @@ PanelWindow {
                 duration: shell.animSpeed
                 easing.type: Easing.OutQuint
             }
+        }
+    }
+
+    Row {
+        id: row
+        spacing: 6
+        parent: topBar
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+
+        property int size: 6
+
+        Rectangle {
+            width: row.size
+            height: row.size
+            color: theme.good
+            radius: row.size / 2
+            visible: expanded.charging
+        }
+
+        Rectangle {
+            width: row.size
+            height: row.size
+            color: theme.accent
+            radius: row.size / 2
+            visible: wifiNetworkView.wifiOn
+        }
+
+        Rectangle {
+            width: row.size
+            height: row.size
+            color: theme.warn
+            radius: row.size / 2
+            visible: bluetoothView.devices.some(device => device.connected)
         }
     }
 }

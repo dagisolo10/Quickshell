@@ -1,9 +1,6 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import QtQuick.Layouts
-import Quickshell.Widgets
-import Quickshell.Services.Mpris
 
 Item {
     id: expandedView
