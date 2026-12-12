@@ -5,6 +5,7 @@ Network 1.0 Network.qml
 Spinner 1.0 Spinner.qml
 Expanded 1.0 Expanded.qml
 IconButton 1.0 IconButton.qml
+Workspaces 1.0 Workspaces.qml
 CoverImage 1.0 CoverImage.qml
 ControlTile 1.0 ControlTile.qml
 AppLauncher 1.0 AppLauncher.qml
@@ -18,3 +19,4 @@ EqualizerBars 1.0 EqualizerBars.qml
 ControlCenter 1.0 ControlCenter.qml
 ThemeSwitcher 1.0 ThemeSwitcher.qml
 BluetoothPanel 1.0 BluetoothPanel.qml
+IosNotifications 1.0 IosNotifications.qml

@@ -12,7 +12,7 @@ PanelWindow {
     property int maxExpandedHeight: 640
 
     property int animSpeed: 500
-    property string active: "none" // "none" | "themes" | "controlCenter" | "network" | "bluetooth" | "expanded" | "powerSettings" | "powerButtons" | "appLauncher"
+    property string active: "none" // "none" | "themes" | "controlCenter" | "network" | "bluetooth" | "expanded" | "power" | "powerButtons" | "appLauncher"
     property bool dismissAreaEnabled: shell.active !== "none" // ! comment
     readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
 
@@ -110,6 +110,10 @@ PanelWindow {
         return out.slice(0, 20);
     }
 
+    function toggle(active: string): void {
+        shell.active = shell.active === active ? "none" : active;
+    }
+
     IpcHandler {
         target: "theme"
         function toggle(): void {
@@ -156,6 +160,10 @@ PanelWindow {
         id: theme
     }
 
+    IosNotifications {
+        id: iosFeed
+    }
+
     anchors {
         top: true
         left: true
@@ -172,6 +180,14 @@ PanelWindow {
 
     mask: Region {
         item: shell.dismissAreaEnabled ? dismissRegion : pill
+        regions: [
+            Region {
+                item: wsPill
+            },
+            Region {
+                item: statusRow
+            }
+        ]
     }
 
     Item {
@@ -372,7 +388,7 @@ PanelWindow {
     }
 
     Row {
-        id: row
+        id: statusRow
         spacing: 6
         parent: topBar
         anchors.right: parent.right
@@ -381,27 +397,101 @@ PanelWindow {
         property int size: 6
 
         Rectangle {
-            width: row.size
-            height: row.size
-            color: theme.good
-            radius: row.size / 2
-            visible: expanded.charging
-        }
-
-        Rectangle {
-            width: row.size
-            height: row.size
             color: theme.accent
-            radius: row.size / 2
+            width: statusRow.size
+            height: statusRow.size
+            radius: statusRow.size / 2
             visible: wifiNetworkView.wifiOn
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: shell.toggle("network")
+            }
         }
 
         Rectangle {
-            width: row.size
-            height: row.size
             color: theme.warn
-            radius: row.size / 2
+            width: statusRow.size
+            height: statusRow.size
+            radius: statusRow.size / 2
             visible: bluetoothView.devices.some(device => device.connected)
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: shell.toggle("bluetooth")
+            }
+        }
+
+        Rectangle {
+            color: theme.good
+            width: statusRow.size
+            height: statusRow.size
+            radius: statusRow.size / 2
+            visible: expanded.charging
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: shell.toggle("power")
+            }
+        }
+
+        Item {
+            width: statusRow.size * 2
+            height: statusRow.size * 2
+            visible: iosFeed.count > 0
+
+            Rectangle {
+                id: iosDot
+                color: theme.bad
+                width: statusRow.size
+                height: statusRow.size
+                radius: statusRow.size / 2
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: shell.toggle("controlCenter")
+                }
+            }
+
+            SequentialAnimation {
+                id: iosPulse
+
+                property int growScale: 2
+                property int shrinkScale: 1
+                property int scaleUpSpeed: 300
+                property int scaleDownSpeed: 600
+
+                // * Scale up
+                NumberAnimation {
+                    target: iosDot
+                    property: "scale"
+                    to: iosPulse.growScale
+                    from: iosPulse.shrinkScale
+                    easing.type: Easing.OutCubic
+                    duration: iosPulse.scaleUpSpeed
+                }
+
+                // * Scale down
+                NumberAnimation {
+                    target: iosDot
+                    property: "scale"
+                    from: iosPulse.growScale
+                    to: iosPulse.shrinkScale
+                    easing.type: Easing.OutCubic
+                    duration: iosPulse.scaleDownSpeed
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: iosFeed
+        function onReceived(item) {
+            iosPulse.restart();
         }
     }
 }
