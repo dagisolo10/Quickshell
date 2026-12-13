@@ -512,10 +512,11 @@ Item {
                                 }
                                 spacing: 10
 
-                                WifiSignals {
-                                    strength: model.strength
+                                WifiIcon {
+                                    size: 16
+                                    connected: model.connected
+                                    strength: model.strength / 100
                                     color: model.connected ? theme.accent : theme.fg
-                                    Layout.alignment: Qt.AlignVCenter
                                 }
 
                                 ColumnLayout {

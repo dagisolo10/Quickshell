@@ -11,8 +11,11 @@ PanelWindow {
     property int shellHeight: 36
     property int maxExpandedHeight: 640
 
-    property int animSpeed: 500
-    property string active: "none" // "none" | "themes" | "controlCenter" | "network" | "bluetooth" | "expanded" | "power" | "powerButtons" | "appLauncher"
+    property int animSpeed: 600
+    property string active: "none"
+    // "none" | "themes" | "controlCenter" |
+    // "network" | "bluetooth" | "expanded" |
+    // "power" | "powerButtons" | "appLauncher" |-
     property bool dismissAreaEnabled: shell.active !== "none" // ! comment
     readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
 

@@ -222,22 +222,17 @@ Item {
         Rectangle {
             radius: 12
             color: theme.bgAlt
-            width: settingsRow.implicitWidth + 24
-            height: settingsRow.implicitHeight + 12
+            width: statusRow.implicitWidth + 24
+            height: statusRow.implicitHeight + 12
 
             RowLayout {
-                id: settingsRow
-                spacing: 16
+                id: statusRow
+                spacing: 12
                 anchors.centerIn: parent
 
-                Text {
-                    id: wifi
-                    text: "\uf1eb"
-                    font.weight: 600
-                    font.pixelSize: 13
-                    font.family: "Font Awesome"
-                    color: wifiNetworkView.wifiOn ? theme.good : theme.fg
-
+                WifiIcon {
+                    connected: wifiNetworkView.wifiOn
+                    strength: wifiNetworkView.parsedNetworks.find(n => n.connected).signal / 100 ?? 0
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
