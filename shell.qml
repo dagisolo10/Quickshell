@@ -427,17 +427,62 @@ PanelWindow {
             }
         }
 
-        Rectangle {
-            color: theme.good
-            width: statusRow.size
-            height: statusRow.size
-            radius: statusRow.size / 2
-            visible: expanded.charging
+        Item {
+            id: batteryDot
+            property bool lowBattery: !expanded.charging && expanded.percent < 30
 
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: shell.toggle("power")
+            width: statusRow.size * 2
+            height: statusRow.size * 2
+            visible: expanded.charging || batteryDot.lowBattery
+
+            Rectangle {
+                id: batteryStatus
+                width: statusRow.size
+                height: statusRow.size
+                radius: statusRow.size / 2
+                color: batteryDot.lowBattery ? theme.bad : theme.good
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: shell.toggle("power")
+                    cursorShape: Qt.PointingHandCursor
+                }
+            }
+
+            SequentialAnimation {
+                id: lowBatteryPulse
+                loops: Animation.Infinite
+                running: batteryDot.lowBattery
+
+                property int shrinkScale: 1
+                property int scaleUpSpeed: 300
+                property int scaleDownSpeed: 600
+                property int growScale: batteryDot.lowBattery ? 2 : 1
+
+                // * Pause immediate scaling
+                PauseAnimation {
+                    duration: 100
+                }
+
+                // * Scale up
+                NumberAnimation {
+                    property: "scale"
+                    target: batteryStatus
+                    easing.type: Easing.OutCubic
+                    to: lowBatteryPulse.growScale
+                    from: lowBatteryPulse.shrinkScale
+                    duration: lowBatteryPulse.scaleUpSpeed
+                }
+
+                // * Scale down
+                NumberAnimation {
+                    property: "scale"
+                    target: batteryStatus
+                    easing.type: Easing.OutCubic
+                    from: lowBatteryPulse.growScale
+                    to: lowBatteryPulse.shrinkScale
+                    duration: lowBatteryPulse.scaleDownSpeed
+                }
             }
         }
 
