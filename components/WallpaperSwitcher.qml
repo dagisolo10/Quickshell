@@ -25,10 +25,12 @@ FocusScope {
 
     readonly property var filteredWallpapers: {
         const q = root.query.trim().toLowerCase();
+
         if (!q) {
             return root.wallpapers;
         }
-        return root.wallpapers.filter(w => (w.name || "").toLowerCase().indexOf(q) !== -1 || (w.path || "").toLowerCase().indexOf(q) !== -1);
+
+        return root.wallpapers.filter(w => (w.name || "").toLowerCase().indexOf(q) !== -1);
     }
 
     // ── Size the pill follows ───────────────────────────────
@@ -103,7 +105,8 @@ dirs.extend([
     os.path.expanduser('~/.local/state/omarchy/current/theme/backgrounds'),
 ])
 exts = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'}
-seen = set()
+seen_real = set()
+seen_names = set()
 out = []
 for d in dirs:
     if not os.path.isdir(d):
@@ -114,9 +117,12 @@ for d in dirs:
             continue
         if os.path.splitext(f)[1].lower() not in exts:
             continue
-        if p in seen:
+        real = os.path.realpath(p)
+        lower_name = f.lower()
+        if real in seen_real or lower_name in seen_names:
             continue
-        seen.add(p)
+        seen_real.add(real)
+        seen_names.add(lower_name)
         out.append({'path': p, 'name': f})
 print(json.dumps(out))
 PY`];

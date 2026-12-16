@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Widgets
 
 Item {
@@ -16,74 +17,12 @@ Item {
     property real preferredWidth: 440
     property real preferredHeight: content.implicitHeight + padding * 2
 
-    // * Search
+    // * Search & List State
     property string query: ""
     property int selectedIndex: 0
-
-    // Maps desktop entry key -> live DesktopEntry instance for execution
+    property var apps: []
     property var entriesByKey: ({})
-
-    function resolveIconSource(iconName) {
-        if (!iconName)
-            return "";
-        if (iconName.startsWith("/") || iconName.startsWith("file://") || iconName.startsWith("image://"))
-            return iconName;
-        return Quickshell.iconPath(iconName, true) || "";
-    }
-
-    readonly property var apps: {
-        const raw = DesktopEntries.applications && DesktopEntries.applications.values ? Array.from(DesktopEntries.applications.values) : [];
-        const map = {};
-        const list = [];
-
-        for (let i = 0; i < raw.length; i++) {
-            const entry = raw[i];
-            if (!entry || !entry.name)
-                continue;
-
-            const key = String(entry.id || ("entry-" + i));
-            map[key] = entry;
-            list.push({
-                key: key,
-                appId: i,
-                label: entry.name,
-                description: entry.comment || entry.genericName || "",
-                iconSource: resolveIconSource(entry.icon || ""),
-                fallbackGlyph: "\uf009"
-            });
-        }
-
-        list.sort((a, b) => a.label.localeCompare(b.label, undefined, {
-                sensitivity: "base"
-            }));
-        entriesByKey = map;
-        return list;
-    }
-
-    function computeFilteredApps() {
-        const q = root.query.trim().toLowerCase();
-        if (!q)
-            return root.apps;
-
-        return root.apps.filter(a => {
-            const labelMatch = a.label.toLowerCase().includes(q);
-            const descMatch = (a.description || "").toLowerCase().includes(q);
-            return labelMatch || descMatch;
-        });
-    }
-
-    function refreshList() {
-        const matches = computeFilteredApps();
-        if (matches.length === 0) {
-            selectedIndex = 0;
-        } else if (selectedIndex >= matches.length) {
-            selectedIndex = matches.length - 1;
-        }
-        appList.sync(matches);
-    }
-
-    onQueryChanged: refreshList()
-    onAppsChanged: refreshList()
+    property var localIconIndex: ({})
 
     // * Dimensions
     property int rowGap: 6
@@ -93,16 +32,146 @@ Item {
 
     signal appLaunched(var app)
 
+    function resolveIconSource(iconName, iconMap) {
+        if (!iconName)
+            return "";
+
+        const clean = String(iconName).trim();
+        if (!clean)
+            return "";
+
+        if (clean.startsWith("file://") || clean.startsWith("image://"))
+            return clean;
+
+        if (clean.startsWith("/"))
+            return "file://" + clean;
+
+        // 1. Try Quickshell theme lookup (non-strict first, then strict)
+        const loose = Quickshell.iconPath(clean, false);
+        if (loose && loose.length > 0)
+            return loose.startsWith("/") ? ("file://" + loose) : loose;
+
+        const strict = Quickshell.iconPath(clean, true);
+        if (strict && strict.length > 0)
+            return strict.startsWith("/") ? ("file://" + strict) : strict;
+
+        // 2. Match against indexed local icons/pixmaps (exact name or basename without extension)
+        if (iconMap) {
+            if (iconMap[clean])
+                return "file://" + iconMap[clean];
+
+            const lower = clean.toLowerCase();
+            if (iconMap[lower])
+                return "file://" + iconMap[lower];
+
+            const baseNoExt = lower.replace(/\.(png|svg|xpm|jpg|jpeg|webp)$/i, "");
+            if (iconMap[baseNoExt])
+                return "file://" + iconMap[baseNoExt];
+        }
+
+        return "";
+    }
+
+    function rebuildApps() {
+        const raw = DesktopEntries.applications && DesktopEntries.applications.values ? Array.from(DesktopEntries.applications.values) : [];
+        const map = {};
+        const list = [];
+
+        for (let i = 0; i < raw.length; i++) {
+            const entry = raw[i];
+            if (!entry || !entry.name)
+                continue;
+
+            const baseKey = String(entry.id || ("entry-" + i));
+            let key = baseKey;
+            let suffix = 1;
+            while (Object.prototype.hasOwnProperty.call(map, key)) {
+                key = baseKey + "#" + suffix;
+                suffix++;
+            }
+
+            map[key] = entry;
+            list.push({
+                key: key,
+                appId: i,
+                label: entry.name,
+                fallbackGlyph: "\uf009",
+                iconSource: resolveIconSource(entry.icon || "", root.localIconIndex),
+                description: entry.comment || entry.genericName || ""
+            });
+        }
+
+        list.sort((a, b) => a.label.localeCompare(b.label, undefined, {
+                sensitivity: "base"
+            }));
+
+        root.entriesByKey = map;
+        root.apps = list;
+    }
+
+    function computeFilteredApps() {
+        const q = root.query.trim().toLowerCase();
+        if (!q)
+            return root.apps;
+
+        const scored = [];
+        for (let i = 0; i < root.apps.length; i++) {
+            const app = root.apps[i];
+            const label = app.label.toLowerCase();
+            const desc = (app.description || "").toLowerCase();
+
+            let score = 0;
+            if (label === q) {
+                score = 100;
+            } else if (label.startsWith(q)) {
+                score = 80;
+            } else if (label.split(/[\s\-_]+/).some(part => part.startsWith(q))) {
+                score = 65;
+            } else if (label.includes(q)) {
+                score = 50;
+            } else if (desc.includes(q)) {
+                score = 20;
+            }
+
+            if (score > 0) {
+                scored.push({
+                    idx: i,
+                    app: app,
+                    score: score
+                });
+            }
+        }
+
+        scored.sort((a, b) => b.score !== a.score ? b.score - a.score : a.idx - b.idx);
+        return scored.map(item => item.app);
+    }
+
+    function refreshList(resetSelection) {
+        const matches = computeFilteredApps();
+        if (resetSelection || matches.length === 0) {
+            selectedIndex = 0;
+        } else if (selectedIndex >= matches.length) {
+            selectedIndex = matches.length - 1;
+        }
+        appList.sync(matches);
+        if (resetSelection && matches.length > 0) {
+            Qt.callLater(() => appList.positionViewAtIndex(0, ListView.Beginning));
+        }
+    }
+
     function move(delta) {
-        if (visibleCount === 0)
+        if (visibleCount === 0) {
             return;
-        selectedIndex = (selectedIndex + delta + visibleCount) % visibleCount;
+        }
+        // selectedIndex = (selectedIndex + delta + visibleCount) % visibleCount; // * wrap around
+        selectedIndex = Math.max(0, Math.min(visibleCount - 1, selectedIndex + delta)); // * no wrapping around
         appList.positionViewAtIndex(selectedIndex, ListView.Contain);
     }
 
     function launchEntry(chosen) {
-        if (!chosen)
+        if (!chosen) {
             return;
+        }
 
         const entry = entriesByKey[chosen.key] || DesktopEntries.byId(chosen.key);
         if (entry && typeof entry.execute === "function") {
@@ -118,24 +187,85 @@ Item {
             id: chosen.key,
             key: chosen.key,
             label: chosen.label,
-            description: chosen.description,
-            icon: chosen.iconSource
+            icon: chosen.iconSource,
+            description: chosen.description
         });
         root.query = "";
         shell.active = "none";
     }
 
     function activateSelected() {
-        if (visibleCount === 0)
+        if (visibleCount === 0) {
             return;
+        }
         launchEntry(visibleAppsModel.get(selectedIndex));
     }
 
-    Component.onCompleted: refreshList()
+    Process {
+        id: iconScanProc
+        running: false
+        command: ["sh", "-c", String.raw`python3 - <<'PY'
+import os, json
+
+roots = [
+    os.path.expanduser("~/.local/share/icons"),
+    os.path.expanduser("~/.local/share/pixmaps"),
+    "/usr/share/icons/hicolor",
+    "/usr/share/pixmaps",
+]
+exts = {".png", ".svg", ".xpm", ".jpg", ".jpeg", ".webp"}
+mapping = {}
+
+for root_dir in roots:
+    if not os.path.isdir(root_dir):
+        continue
+    for dirpath, _, filenames in os.walk(root_dir):
+        for fname in sorted(filenames):
+            base, ext = os.path.splitext(fname)
+            if ext.lower() not in exts:
+                continue
+            full = os.path.join(dirpath, fname)
+            mapping.setdefault(fname, full)
+            mapping.setdefault(fname.lower(), full)
+            mapping.setdefault(base, full)
+            mapping.setdefault(base.lower(), full)
+
+print(json.dumps(mapping))
+PY`]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    root.localIconIndex = JSON.parse(this.text.trim());
+                } catch (e) {
+                    root.localIconIndex = {};
+                }
+                root.rebuildApps();
+            }
+        }
+    }
+
+    Connections {
+        target: DesktopEntries.applications || null
+        ignoreUnknownSignals: true
+        function onValuesChanged() {
+            root.rebuildApps();
+        }
+    }
+
+    onQueryChanged: refreshList(true)
+    onAppsChanged: refreshList(false)
+    onLocalIconIndexChanged: rebuildApps()
+
+    Component.onCompleted: {
+        rebuildApps();
+        iconScanProc.running = true;
+        refreshList(true);
+    }
 
     onVisibleChanged: {
         if (visible) {
             selectedIndex = 0;
+            iconScanProc.running = true;
             Qt.callLater(() => {
                 searchField.forceActiveFocus();
                 appList.positionViewAtIndex(0, ListView.Beginning);
@@ -239,7 +369,7 @@ Item {
 
                 readonly property bool selected: index === root.selectedIndex
                 readonly property bool hasDescription: appItem.description.length > 0
-                readonly property bool hasIcon: appItem.iconSource.length > 0 && appIcon.status === Image.Ready
+                readonly property bool hasIcon: appItem.iconSource.length > 0 && appIcon.status !== Image.Error
 
                 width: appList.width
                 height: root.rowHeight
