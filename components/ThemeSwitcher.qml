@@ -18,12 +18,10 @@ FocusScope {
 
     property var themes: []
     property string query: ""
-    property var wallpapers: []
     property int selectedIndex: 0
     property string activeThemeName: ""
     property color surfaceColor: pill.color
     property bool active: shell.active === "themes"
-    property string mode: "themes" // "themes" | "wallpapers"
 
     readonly property var filteredThemes: {
         const q = root.query.trim().toLowerCase();
@@ -32,8 +30,6 @@ FocusScope {
         }
         return root.themes.filter(t => (t.name || "").toLowerCase().indexOf(q) !== -1 || (t.id || "").toLowerCase().indexOf(q) !== -1);
     }
-
-    readonly property var activeItems: root.mode === "themes" ? root.filteredThemes : root.wallpapers
 
     // ── Size the pill follows ───────────────────────────────
     readonly property int hPad: 18
@@ -45,11 +41,8 @@ FocusScope {
     readonly property int selectedRowHeight: 80
 
     readonly property int listViewportHeight: {
-        const count = Math.min(root.maxVisibleRows, Math.max(1, root.activeItems.length));
-        if (root.activeItems.length === 0) {
-            return root.selectedRowHeight;
-        }
-        if (count === 1) {
+        const count = Math.min(root.maxVisibleRows, Math.max(1, root.filteredThemes.length));
+        if (root.filteredThemes.length === 0 || count === 1) {
             return root.selectedRowHeight;
         }
         return root.selectedRowHeight + (count - 1) * root.rowHeight + (count - 1) * root.rowSpacing;
@@ -67,9 +60,7 @@ FocusScope {
 
     onActiveChanged: {
         if (active) {
-            mode = "themes";
             query = "";
-            wallpapers = [];
             selectedIndex = 0;
             refreshThemes();
             Qt.callLater(() => {
@@ -77,31 +68,19 @@ FocusScope {
                 listView.positionViewAtIndex(root.selectedIndex, ListView.Contain);
             });
         } else {
-            mode = "themes";
             query = "";
-            wallpapers = [];
         }
     }
 
     onFilteredThemesChanged: {
-        if (mode === "themes") {
-            clampSelection();
-            Qt.callLater(() => listView.positionViewAtIndex(root.selectedIndex, ListView.Contain));
-        }
+        clampSelection();
+        Qt.callLater(() => listView.positionViewAtIndex(root.selectedIndex, ListView.Contain));
     }
 
     Shortcut {
         sequence: "Escape"
         enabled: root.active
-        onActivated: root.back()
-    }
-
-    function currentList() {
-        return mode === "themes" ? filteredThemes : wallpapers;
-    }
-
-    function focusSearch() {
-        searchField.forceActiveFocus();
+        onActivated: root.dismissed()
     }
 
     function refreshThemes() {
@@ -200,39 +179,8 @@ PY`];
         activeNameProc.running = true;
     }
 
-    function loadWallpapers(themeId) {
-        wpProc.command = ["sh", "-c", `python3 - <<'PY'
-import os, json
-name = ${JSON.stringify(themeId)}
-dirs = [
-    os.path.expanduser('~/.config/omarchy/backgrounds/' + name),
-    os.path.expanduser('~/.local/state/omarchy/theme-backgrounds/' + name),
-]
-for d in [os.path.expanduser('~/.config/omarchy/themes/' + name), '/usr/share/omarchy/themes/' + name]:
-    dirs.append(os.path.join(d, 'backgrounds'))
-exts = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'}
-seen = set()
-out = []
-for d in dirs:
-    if not os.path.isdir(d):
-        continue
-    for f in sorted(os.listdir(d)):
-        p = os.path.join(d, f)
-        if not os.path.isfile(p):
-            continue
-        if os.path.splitext(f)[1].lower() not in exts:
-            continue
-        if p in seen:
-            continue
-        seen.add(p)
-        out.append({'path': p, 'name': f})
-print(json.dumps(out))
-PY`];
-        wpProc.running = true;
-    }
-
     function clampSelection() {
-        const list = currentList();
+        const list = root.filteredThemes;
         if (list.length === 0) {
             selectedIndex = 0;
             return;
@@ -246,7 +194,7 @@ PY`];
     }
 
     function moveSelection(delta) {
-        const list = currentList();
+        const list = root.filteredThemes;
         if (list.length === 0) {
             return;
         }
@@ -255,19 +203,11 @@ PY`];
     }
 
     function activateCurrent() {
-        const list = currentList();
+        const list = root.filteredThemes;
         if (list.length === 0) {
-            if (mode === "wallpapers") {
-                back();
-            }
             return;
         }
-        const item = list[selectedIndex];
-        if (mode === "themes") {
-            applyTheme(item);
-        } else {
-            applyWallpaper(item);
-        }
+        applyTheme(list[selectedIndex]);
     }
 
     function applyTheme(item) {
@@ -277,37 +217,7 @@ PY`];
         applyProc.command = ["omarchy-theme-set", item.id];
         applyProc.running = true;
         activeThemeName = item.id;
-        mode = "wallpapers";
-        query = "";
-        selectedIndex = 0;
-        loadWallpapers(item.id);
-        Qt.callLater(() => {
-            searchField.forceActiveFocus();
-            listView.positionViewAtIndex(0, ListView.Beginning);
-        });
-    }
-
-    function applyWallpaper(item) {
-        if (!item || !item.path) {
-            return;
-        }
-        applyWpProc.command = ["omarchy-theme-bg-set", item.path];
-        applyWpProc.running = true;
         dismissed();
-    }
-
-    function back() {
-        if (mode === "wallpapers") {
-            mode = "themes";
-            query = "";
-            wallpapers = [];
-            const idx = themes.findIndex(t => t.id === activeThemeName);
-            selectedIndex = idx >= 0 ? idx : 0;
-            focusSearch();
-            Qt.callLater(() => listView.positionViewAtIndex(selectedIndex, ListView.Contain));
-        } else {
-            dismissed();
-        }
     }
 
     Process {
@@ -345,29 +255,7 @@ PY`];
     }
 
     Process {
-        id: wpProc
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    root.wallpapers = JSON.parse(this.text.trim());
-                    root.selectedIndex = 0;
-                    Qt.callLater(() => listView.positionViewAtIndex(0, ListView.Beginning));
-                } catch (e) {
-                    console.warn("wallpaper parse failed:", e);
-                    root.wallpapers = [];
-                }
-            }
-        }
-    }
-
-    Process {
         id: applyProc
-        running: false
-    }
-
-    Process {
-        id: applyWpProc
         running: false
     }
 
@@ -380,31 +268,10 @@ PY`];
         anchors.topMargin: root.vPad
         anchors.horizontalCenter: parent.horizontalCenter
 
-        // * Search input section
         RowLayout {
             id: searchRow
             Layout.fillWidth: true
             spacing: 8
-
-            Item {
-                visible: root.mode === "wallpapers"
-                Layout.preferredWidth: visible ? 16 : 0
-                Layout.preferredHeight: 16
-                Text {
-                    text: "\uf060"
-                    font.pixelSize: 11
-                    anchors.centerIn: parent
-                    font.family: "Font Awesome 7 Free Solid"
-                    color: theme.withAlpha(theme.fg, backMouse.containsMouse ? 1.0 : 0.65)
-                }
-                MouseArea {
-                    id: backMouse
-                    hoverEnabled: true
-                    anchors.fill: parent
-                    onClicked: root.back()
-                    cursorShape: Qt.PointingHandCursor
-                }
-            }
 
             Text {
                 text: "\uf002"
@@ -435,7 +302,7 @@ PY`];
 
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Escape) {
-                        root.back();
+                        root.dismissed();
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Down) {
                         root.moveSelection(1);
@@ -446,9 +313,6 @@ PY`];
                     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                         root.activateCurrent();
                         event.accepted = true;
-                    } else if (event.key === Qt.Key_Backspace && text.length === 0 && root.mode === "wallpapers") {
-                        root.back();
-                        event.accepted = true;
                     }
                 }
 
@@ -458,20 +322,19 @@ PY`];
                     visible: parent.text.length === 0
                     anchors.verticalCenter: parent.verticalCenter
                     color: theme.withAlpha(theme.fg, 0.4)
-                    text: root.mode === "themes" ? "Search themes..." : "Search wallpapers..."
+                    text: "Search themes..."
                 }
             }
 
-            // Counter matching screenshot style (e.g., 12/16)
             Text {
                 font.pixelSize: 10
                 font.weight: 600
                 font.family: "SF Mono"
                 color: theme.withAlpha(theme.fg, 0.45)
                 text: {
-                    const n = root.activeItems.length;
+                    const n = root.filteredThemes.length;
                     const cur = n === 0 ? 0 : Math.min(n, root.selectedIndex + 1);
-                    return root.mode === "themes" ? (cur + "/" + n) : (root.activeThemeName ? (root.activeThemeName + " · " + cur + "/" + n) : (cur + "/" + n));
+                    return cur + "/" + n;
                 }
             }
         }
@@ -482,7 +345,7 @@ PY`];
             Layout.preferredHeight: root.listViewportHeight
             clip: true
             spacing: root.rowSpacing
-            model: root.activeItems
+            model: root.filteredThemes
             currentIndex: root.selectedIndex
             boundsBehavior: Flickable.StopAtBounds
 
@@ -499,11 +362,11 @@ PY`];
                 required property int index
 
                 readonly property bool selected: index === root.selectedIndex
-                readonly property bool isCurrentTheme: root.mode === "themes" && modelData.id === root.activeThemeName
-                readonly property color rowBg: root.mode === "themes" ? (modelData.bg || "#181a20") : theme.withAlpha(theme.fg, 0.06)
-                readonly property color rowFg: root.mode === "themes" ? (modelData.fg || theme.fg) : theme.fg
-                readonly property color rowAccent: root.mode === "themes" ? (modelData.accent || theme.accent) : theme.accent
-                readonly property string previewPath: root.mode === "themes" ? (modelData.preview || "") : (modelData.path || "")
+                readonly property bool isCurrentTheme: modelData.id === root.activeThemeName
+                readonly property color rowBg: modelData.bg || "#181a20"
+                readonly property color rowFg: modelData.fg || theme.fg
+                readonly property color rowAccent: modelData.accent || theme.accent
+                readonly property string previewPath: modelData.preview || ""
 
                 width: listView.width
                 height: selected ? root.selectedRowHeight : root.rowHeight
@@ -529,7 +392,6 @@ PY`];
                         }
                     }
 
-                    // Right-side wallpaper preview on selected row fading into the card
                     ClippingRectangle {
                         anchors.fill: parent
                         color: "transparent"
@@ -574,14 +436,12 @@ PY`];
                         }
                     }
 
-                    // Row contents
                     RowLayout {
                         spacing: 12
                         anchors.fill: parent
                         anchors.rightMargin: 14
                         anchors.leftMargin: rowItem.selected ? 16 : 14
 
-                        // Name & (when selected) color swatches underneath
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: rowItem.selected ? 8 : 0
@@ -605,13 +465,12 @@ PY`];
                                     font.weight: rowItem.selected ? 700 : 500
                                     font.pixelSize: rowItem.selected ? 15 : 12
                                     color: rowItem.selected ? rowItem.rowFg : theme.withAlpha(theme.fg, 0.85)
-                                    text: root.mode === "themes" ? (modelData.name || modelData.id) : (modelData.name || "")
+                                    text: modelData.name || modelData.id
                                 }
                             }
 
-                            // Swatches shown on the expanded selected row
                             Row {
-                                visible: rowItem.selected && root.mode === "themes"
+                                visible: rowItem.selected
                                 spacing: 7
 
                                 Repeater {
@@ -631,9 +490,8 @@ PY`];
                             }
                         }
 
-                        // Right-side dots on unselected theme rows
                         Row {
-                            visible: !rowItem.selected && root.mode === "themes"
+                            visible: !rowItem.selected
                             spacing: 4
 
                             Repeater {
@@ -658,10 +516,8 @@ PY`];
                     }
 
                     MouseArea {
-                        // hoverEnabled: true
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        // onPositionChanged: root.selectedIndex = index
                         onClicked: {
                             root.selectedIndex = index;
                             root.activateCurrent();
@@ -675,8 +531,8 @@ PY`];
             font.pixelSize: 11
             anchors.centerIn: parent
             color: theme.withAlpha(theme.fg, 0.45)
-            visible: root.activeItems.length === 0
-            text: root.mode === "themes" ? "No matching themes" : "No wallpapers"
+            visible: root.filteredThemes.length === 0
+            text: "No matching themes"
         }
     }
 }

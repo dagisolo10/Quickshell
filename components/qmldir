@@ -21,3 +21,4 @@ ControlCenter 1.0 ControlCenter.qml
 ThemeSwitcher 1.0 ThemeSwitcher.qml
 BluetoothPanel 1.0 BluetoothPanel.qml
 IosNotifications 1.0 IosNotifications.qml
+WallpaperSwitcher 1.0 WallpaperSwitcher.qml

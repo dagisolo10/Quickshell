@@ -13,9 +13,10 @@ PanelWindow {
 
     property int animSpeed: 600
     property string active: "none"
-    // "none" | "themes" | "controlCenter" |
-    // "network" | "bluetooth" | "expanded" |
-    // "power" | "powerButtons" | "appLauncher" |-
+    // "none"
+    // "network" | "bluetooth" | "expanded"
+    // "themes" | "wallpapers" | "controlCenter"
+    // "power" | "powerButtons" | "appLauncher"
     property bool dismissAreaEnabled: shell.active !== "none" // ! comment
     readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
 
@@ -121,6 +122,13 @@ PanelWindow {
         target: "theme"
         function toggle(): void {
             shell.active = shell.active === "themes" ? "none" : "themes";
+        }
+    }
+
+    IpcHandler {
+        target: "wallpaper"
+        function toggle(): void {
+            shell.active = shell.active === "wallpapers" ? "none" : "wallpapers";
         }
     }
 
@@ -244,6 +252,8 @@ PanelWindow {
             switch (shell.active) {
             case "themes":
                 return themeSwitcher.preferredWidth;
+            case "wallpapers":
+                return wallpapersView.preferredWidth;
             case "controlCenter":
                 return controlCenter.preferredWidth;
             case "network":
@@ -267,6 +277,8 @@ PanelWindow {
             switch (shell.active) {
             case "themes":
                 return themeSwitcher.preferredHeight;
+            case "wallpapers":
+                return wallpapersView.preferredHeight;
             case "controlCenter":
                 return controlCenter.preferredHeight;
             case "network":
@@ -296,6 +308,10 @@ PanelWindow {
 
         ThemeSwitcher {
             id: themeSwitcher
+        }
+
+        WallpaperSwitcher {
+            id: wallpapersView
         }
 
         ControlCenter {
